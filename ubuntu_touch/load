@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+shopt -s nullglob
+preset=$(dirname -- "$(realpath -- "${BASH_SOURCE[0]}")")
+config=$HOME/.config
+launcher=$config/omalauncher
+backups=$(dirname -- "$preset")/.backups
+
+# Serialize with the existing iFakeOS loader.
+mkdir -p -- "$launcher/presets"
+exec 9>"$launcher/presets/.iFakeOS.lock"
+flock -x 9
+
+for required in style.toml layout.toml widgets/ubuntu_touch-drawer.owl widgets/ubuntu_touch-indicators.owl; do
+  [[ -s "$preset/$required" ]] || { printf 'Presetbestand ontbreekt: %s\n' "$required" >&2; exit 1; }
+done
+
+declare -A sources=()
+destinations=()
+add_file() {
+  [[ -f "$1" ]] || { printf 'Presetbestand ontbreekt: %s\n' "$1" >&2; exit 1; }
+  sources["$2"]=$1
+  destinations+=("$2")
+}
+
+for theme in ubuntu_touch ubuntu_touch_light; do
+  directory=theme
+  if [[ "$theme" == ubuntu_touch_light ]]; then directory=theme-light; fi
+  add_file "$preset/$directory/colors.toml" "$config/omarchy/themes/$theme/colors.toml"
+  add_file "$preset/$directory/backgrounds/suru-fold.png" "$config/omarchy/themes/$theme/backgrounds/suru-fold.png"
+done
+for widget in "$preset/widgets/"*.owl; do
+  add_file "$widget" "$launcher/widgets/${widget##*/}"
+done
+add_file "$preset/style.toml" "$launcher/style/style.toml"
+add_file "$preset/layout.toml" "$launcher/home/layout.toml"
+
+extras=()
+for widget in "$launcher/widgets/"*.owl; do
+  if [[ ! -v 'sources[$widget]' ]]; then extras+=("$widget"); fi
+done
+
+mkdir -p -- "$backups"
+backup=$(mktemp -d -- "$backups/voor-ubuntu_touch-$(date +%Y%m%d-%H%M%S)-XXXXXX")
+for target in "${destinations[@]}" "${extras[@]}"; do
+  if [[ -f "$target" || -L "$target" ]]; then
+    relative=${target#"$config/"}
+    mkdir -p -- "$backup/${relative%/*}"
+    cp --dereference -- "$target" "$backup/$relative"
+  elif [[ -e "$target" ]]; then
+    printf 'Kan geen bestand schrijven over %s\n' "$target" >&2
+    exit 1
+  fi
+done
+printf 'Back-up van de vorige configuratie: %s\n' "$backup"
+
+temporary=
+trap 'if [[ -n "$temporary" && -e "$temporary" ]]; then unlink -- "$temporary"; fi' EXIT
+install_file() {
+  local target=$1 source=${sources[$1]} parent=${1%/*}
+  mkdir -p -- "$parent"
+  temporary=$(mktemp -- "$parent/.ubuntu-touch-XXXXXX")
+  if [[ "$target" == "$launcher/style/style.toml" && -f "$target" ]]; then
+    # Keep the user's selected theme and wallpaper when switching presets.
+    awk '/^[[:space:]]*\[/ { exit }
+         /^[[:space:]]*("?theme"?|"?background"?)[[:space:]]*=/ { print }' "$target" > "$temporary"
+    if [[ -s "$temporary" ]]; then
+      awk '/^[[:space:]]*\[/ { section=1 }
+           !section && /^[[:space:]]*("?theme"?|"?background"?)[[:space:]]*=/ { next }
+           { print }' "$source" >> "$temporary"
+    else
+      cat -- "$source" > "$temporary"
+    fi
+  else
+    cat -- "$source" > "$temporary"
+  fi
+  if [[ ! -L "$target" ]] && cmp -s -- "$temporary" "$target"; then
+    unlink -- "$temporary"
+  else
+    mv -fT -- "$temporary" "$target"
+  fi
+  temporary=
+}
+
+for target in "${destinations[@]}"; do
+  if [[ "$target" != "$launcher/home/layout.toml" ]]; then install_file "$target"; fi
+done
+for widget in "${extras[@]}"; do unlink -- "$widget"; done
+# Let Omalauncher load the widgets and seven-column grid before applying positions.
+sleep 1
+install_file "$launcher/home/layout.toml"
+printf 'ubuntu_touch is geladen.\n'

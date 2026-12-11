@@ -1,0 +1,55 @@
+panel "Zoeken en chatten" {
+  meta { owl: 27; description: "Apps zoeken en de agent iets vragen vanuit de onderste balk." }
+  source drawer = android.drawer
+  state pick = null
+  let typed = trim(query)
+  let hits = typed == "" ? [] : take(rank(drawer.apps, typed), 4)
+  let opens = len(hits) > 0 && strongMatch(hits[0], typed)
+  let chosen = pick ?? (opens ? 0 : -1)
+
+  opacity: 0
+  enter: typed == "" ? "" : chosen >= 0 ? "▸ Openen" : "⏎ Vraag stellen"
+  on typed { pick = null }
+  onKey: {
+    if typed != "" {
+      pick = clamp(chosen + (value == "up" || value == "tab" ? 1 : -1), -1, len(hits) - 1)
+    }
+  }
+  onSubmit: {
+    if typed != "" {
+      if chosen >= 0 {
+        open(hits[chosen].key)
+      } else {
+        ask(value)
+      }
+    }
+  }
+
+  Column {
+    fill: true; gap: 0
+    Spacer { weight: 1 }
+    if typed != "" {
+      Column {
+        fill: width; padding: 6; gap: 2; background: surface; radius: 12
+        for i in range(len(hits)) key hits[len(hits) - 1 - i].key {
+          let a = hits[len(hits) - 1 - i]
+          Row {
+            fill: width; align: center; gap: 8; padding: [10, 6]; radius: 8
+            background: chosen == len(hits) - 1 - i ? alpha(accent, 0.22) : transparent
+            onTap: open(a.key)
+            if a.icon != null {
+              Image { src: a.icon; size: 26; label: a.name }
+            }
+            Text { text: a.name; weight: 1; maxLines: 1 }
+          }
+        }
+        Text {
+          text: "Vraag stellen aan de agent"
+          fill: width; padding: [10, 8]; radius: 8
+          background: chosen == -1 ? alpha(accent, 0.22) : transparent
+          onTap: ask(query)
+        }
+      }
+    }
+  }
+}

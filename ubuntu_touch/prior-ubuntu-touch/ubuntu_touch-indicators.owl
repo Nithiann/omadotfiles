@@ -1,0 +1,154 @@
+panel "ubuntu_touch · Indicatoren" {
+  meta { owl: 27; description: "Afzonderlijke indicatoren met actuele Android-gegevens." }
+  source modes = android.modes
+  source audio = android.volume
+  source battery = android.battery
+  source notices = android.notifications
+  source alarm = android.alarm
+  source agenda = android.calendar
+  source now = clock every 30s
+  state page = 0
+  state slide = 0
+  state dateOffset = 0
+  let tabs = [
+    {icon: "✉", name: "Meldingen"},
+    {icon: "⌖", name: "Locatie"},
+    {icon: "ᛒ", name: "Bluetooth"},
+    {icon: "◉", name: "Netwerk"},
+    {icon: "♫", name: "Geluid"},
+    {icon: "▣", name: "Batterij"},
+    {icon: "◷", name: "Datum"},
+    {icon: "⚙", name: "Systeem"}
+  ]
+  let lightMode = mix(background, black, 0) == mix("#F7F1F4", black, 0)
+  let ink = lightMode ? "#251D24" : "#FFFFFF"
+  let dim = lightMode ? "#5D4655" : "#C3B9C1"
+  let highlight = lightMode ? "#9D3513" : "#FF794C"
+  let day = fmtTime(now, "yyyy-MM-dd")
+  let midnight = parseTime(day, "yyyy-MM-dd", "UTC")
+  let chosen = fmtTime(midnight + dateOffset * 86400 + 43200, "yyyy-MM-dd", "UTC")
+  let events = agenda.events.filter(e => (e.allDay ? fmtTime(e.start, "yyyy-MM-dd", "UTC") : fmtTime(e.start, "yyyy-MM-dd")) == chosen)
+  opacity: 1
+  keyboard: false
+
+  component ValueRow(title, detail) {
+    Column {
+      fill: width; padding: [14, 11]; gap: 3
+      Text { text: title; font: sans; fontSize: 15; color: ink }
+      if detail != "" {
+        Text { text: detail; font: sans; fontSize: 13; color: dim }
+      }
+    }
+    Spacer { height: 1; fill: width; background: lightMode ? "#DACBD5" : "#3C363D" }
+  }
+
+  component Setting(title, detail, target) {
+    Box { fill: width; onTap: settings(target); ValueRow { title: title; detail: detail } }
+  }
+
+  component Level(title, stream, level) {
+    Column {
+      fill: width; padding: [14, 11]; gap: 5
+      Row {
+        fill: width
+        Text { text: title; font: sans; fontSize: 15; color: ink; weight: 1 }
+        Text { text: str(level ?? 0) + "%"; font: sans; color: dim }
+      }
+      Slider { value: level ?? 0; fill: width; color: highlight; track: "#575059"; live: true; onChange: volume(value, stream) }
+    }
+  }
+
+  Column {
+    fill: true; background: lightMode ? "#FCF8FA" : "#211D22"; gap: 0
+    Row {
+      fill: width; scroll: true; gap: 0; background: lightMode ? "#EEE1E9" : "#151316"
+      for item, i in tabs key item.name {
+        Column {
+          width: 76; gap: 0; align: center; padding: [2, 0]; onTap: page = i
+          Text { text: item.icon + (i == 0 && notices.count > 0 ? " " + str(notices.count) : ""); font: sans; fontSize: 19; color: page == i ? ink : dim; padding: [0, 7] }
+          Text { text: item.name; font: sans; fontSize: 11; color: page == i ? ink : dim; padding: [0, 4] }
+          Spacer { height: 2; fill: width; background: page == i ? highlight : transparent }
+        }
+      }
+    }
+    Column {
+      fill: width; weight: 1; scroll: true; gap: 0; drag: horizontal
+      onPress: slide = 0
+      onDrag: slide = slide + dx
+      onDragEnd: {
+        if slide < -42 || vx < -550 { page = min(page + 1, len(tabs) - 1) }
+        else if slide > 42 || vx > 550 { page = max(page - 1, 0) }
+        slide = 0
+      }
+      Text { text: tabs[page].name; font: sans; fontSize: 23; fontWeight: 300; color: ink; padding: [14, 14] }
+      if page == 0 {
+        if !notices.available {
+          Text { text: "Meldingstoegang toestaan  ›"; font: sans; color: highlight; padding: [14, 12]; onTap: notification("open", "") }
+        } else if len(notices.items) == 0 {
+          ValueRow { title: "Geen meldingen"; detail: "" }
+        } else {
+          if len(notices.items.filter(n => n.clearable)) > 0 {
+            Text { text: "Wis meldingen"; font: sans; color: highlight; padding: [14, 10]; onTap: notification("clear") }
+          }
+          for n in notices.items key n.key {
+            Row {
+              fill: width; align: center; gap: 8; padding: [8, 0]
+              Image { src: n.icon; size: 23; label: n.app }
+              Box {
+                weight: 1; onTap: notification("open", n.key)
+                ValueRow {
+                  title: n.title == "" || n.title == null ? n.app : n.title
+                  detail: n.app + "  ·  " + fmtTime(n.time, "HH:mm") + (n.text != "" && n.text != null ? "\n" + n.text : "")
+                }
+              }
+              if n.clearable {
+                Text { text: "×"; font: sans; color: dim; fontSize: 22; padding: [9, 9]; onTap: notification("dismiss", n.key) }
+              }
+            }
+          }
+        }
+      } else if page == 1 {
+        Setting { title: "Locatie-instellingen  ›"; detail: modes.location ? "Aan" : "Uit"; target: "location" }
+      } else if page == 2 {
+        Setting { title: "Bluetooth-instellingen  ›"; detail: modes.bluetooth ? "Aan" : "Uit"; target: "bluetooth" }
+      } else if page == 3 {
+        Setting { title: "Wifi  ›"; detail: modes.wifi ? "Aan" : "Uit"; target: "wifi" }
+        Setting { title: "Mobiel netwerk  ›"; detail: ""; target: "data" }
+        Setting { title: "Vliegtuigmodus  ›"; detail: modes.airplane ? "Aan" : "Uit"; target: "airplane" }
+      } else if page == 4 {
+        Level { title: "Media"; stream: "media"; level: audio.level }
+        Level { title: "Beltoon"; stream: "ring"; level: audio.ring.level }
+        Level { title: "Meldingen"; stream: "notification"; level: audio.notification.level }
+        Setting { title: "Audio-uitvoer  ›"; detail: audio.output.name ?? ""; target: "output" }
+        Box { fill: width; onTap: dnd("toggle"); ValueRow { title: "Niet storen omschakelen"; detail: modes.dnd ? "Aan" : "Uit" } }
+        Setting { title: "Geluidsinstellingen  ›"; detail: ""; target: "sound" }
+      } else if page == 5 {
+        ValueRow { title: battery.level == null ? "Batterijstatus niet beschikbaar" : str(battery.level) + "%"; detail: battery.level == null ? "" : battery.charging ? "Wordt opgeladen" : "Op batterij" }
+        Setting { title: "Helderheid en scherm  ›"; detail: modes.brightness == null ? "" : str(modes.brightness) + "%" + (modes.autoBrightness ? " · Automatisch" : ""); target: "display" }
+        Setting { title: "Batterij-instellingen  ›"; detail: ""; target: "battery" }
+      } else if page == 6 {
+        ValueRow { title: fmtTime(now, "HH:mm"); detail: alarm.set ? "Volgend alarm · " + fmtTime(alarm.time, "EEE HH:mm") : "Geen alarm ingesteld" }
+        Row {
+          fill: width; align: center; gap: 8; padding: [8, 0]
+          Text { text: "‹"; font: sans; color: highlight; fontSize: 25; padding: [12, 8]; onTap: dateOffset = dateOffset - 1 }
+          Text { text: fmtTime(midnight + dateOffset * 86400 + 43200, "EEE d MMM yyyy", "UTC"); font: sans; color: ink; weight: 1; align: center; onTap: dateOffset = 0 }
+          Text { text: "›"; font: sans; color: highlight; fontSize: 25; padding: [12, 8]; onTap: dateOffset = dateOffset + 1 }
+        }
+        if !agenda.granted {
+          Text { text: "Agendatoegang toestaan  ›"; font: sans; color: highlight; padding: [14, 10]; onTap: calendar("request") }
+        } else if len(events) == 0 {
+          ValueRow { title: "Geen afspraken op deze dag"; detail: "" }
+        } else {
+          for e in events key e.id {
+            ValueRow { title: e.title; detail: e.allDay ? "Hele dag" : fmtTime(e.start, "HH:mm") }
+          }
+        }
+      } else if page == 7 {
+        Box { fill: width; onTap: launcher("settings"); ValueRow { title: "Omalauncher-instellingen  ›"; detail: "" } }
+        Box { fill: width; onTap: launcher("style"); ValueRow { title: "Vormgeving  ›"; detail: "" } }
+        Setting { title: "Android-weergave  ›"; detail: modes.rotate ? "Automatisch draaien aan" : "Automatisch draaien uit"; target: "display" }
+        Setting { title: "Android-thema  ›"; detail: modes.dark ? "Donker" : "Licht"; target: "dark" }
+      }
+    }
+  }
+}

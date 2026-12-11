@@ -1,0 +1,231 @@
+widget "Kat" {
+  meta { owl: 21 }
+  size: 6x3
+  minSize: 6x3
+  padding: 0
+  source modes = android.modes
+  source now = clock every 1s
+  fps: modes.saver ? 10 : 20
+
+  state walkTime = 3
+  state petTime = 0
+  state hearts = []
+
+  state adoptedDay = null persist
+  state lastFeedDay = null persist
+  state fedHealth = 5 persist
+  state feedStreak = 0 persist
+  state petDay = null persist
+  state petsToday = 0 persist
+  state xp = 0 persist
+  state level = 0 persist
+
+  // Number local calendar days in UTC to avoid daylight-saving gaps.
+  let day = now == null ? null : floor(parseTime(fmtTime(now, "yyyy-MM-dd", null, "en") + "T00:00:00Z") / 86400)
+  let missedDays = day == null ? 0 : lastFeedDay == null ? max(0, day - (adoptedDay ?? day)) : max(0, day - lastFeedDay - 1)
+  let health = max(0, fedHealth - missedDays)
+  let fedToday = day != null && day == lastFeedDay
+  let streak = missedDays == 0 ? feedStreak : 0
+  let lifeStage = level < 10 ? 0 : level < 20 ? 1 : 2
+  let lifeStageName = ["Baby", "Jongvolwassen", "Volwassen"][lifeStage]
+  let xpGoal = [9, 15, 21][lifeStage]
+  let streakGoal = [3, 5, 7][lifeStage]
+
+  when day != null && adoptedDay == null { adoptedDay = day }
+  when day != null && health == 0 {
+    adoptedDay = day
+    lastFeedDay = null
+    fedHealth = 5
+    feedStreak = 0
+    petDay = null
+    petsToday = 0
+    xp = 0
+    level = 0
+    petTime = 0
+    hearts = []
+  }
+  when fedToday && health > 0 && streak >= streakGoal && xp >= xpGoal {
+    xp = 0
+    level = level + 1
+  }
+
+  every frame {
+    if petTime > 0 {
+      petTime = max(0, petTime - dt)
+    } else {
+      walkTime = (walkTime + dt) % 18
+    }
+  }
+
+  let unit = min(tileWidth / 310, tileHeight / 145)
+  let catUnit = unit * [0.65, 0.82, 1][lifeStage]
+  let floorY = tileHeight * 0.79
+  let route = walkTime / 9
+  let facing = route < 1 ? 1 : -1
+  let catX = lerp(53 * catUnit, tileWidth - 53 * catUnit, 1 - abs(route - 1))
+  let step = petTime > 0 ? 0 : sin(walkTime * 13) * 7
+  let bob = abs(step) * 0.22
+  let tail = sin(walkTime * 5 + petTime * 10) * 5
+  Box {
+    fill: true
+    align: topEnd
+    Canvas {
+      let fur = mix(accent, foreground, 0.2)
+      let stripe = mix(fur, background, 0.35)
+      let muzzle = mix(fur, foreground, 0.6)
+      let grass = mix(background, green, 0.32)
+      let hills = mix(background, green, 0.19)
+      let pathColor = mix(background, yellow, 0.22)
+
+      onTap: {
+        let tapX = (x - catX) / catUnit * facing
+        let tapY = (y - floorY) / catUnit + bob
+        if (tapX >= -32 && tapX <= 31 && tapY >= -40 && tapY <= 2) ||
+           (tapX >= 7 && tapX <= 47 && tapY >= -62 && tapY <= -18) ||
+           (tapX >= -51 && tapX < -32 && tapY >= -47 + min(0, tail) && tapY <= -19) {
+          hearts = range(random(3, 5)).map(i => {
+            dx: i * 18 - 36 + random(-5, 5),
+            rise: random(15, 30),
+            size: random(5, 9)
+          })
+          if day != null && health > 0 && xp < xpGoal && petTime == 0 {
+            if petDay != day {
+              petDay = day
+              petsToday = 0
+            }
+            if petsToday < 3 {
+              petsToday = petsToday + 1
+              xp = xp + 1
+            }
+          }
+          petTime = 1.6
+        }
+      }
+
+      rect(0, 0, width, height, fill: linear(0, 0, 0, height, [mix(background, blue, 0.28), background]))
+      circle(width * 0.79, height * 0.24, 13 * unit, fill: alpha(yellow, 0.70))
+      for i in range(3) {
+        let cloudX = width * (0.13 + i * 0.22)
+        let cloudY = height * (0.23 + i % 2 * 0.12)
+        let cloud = mix(background, foreground, 0.27)
+        rect(cloudX - 18 * unit, cloudY, 42 * unit, 6 * unit, radius: 3 * unit, fill: cloud)
+        circle(cloudX, cloudY, 7 * unit, fill: cloud)
+        circle(cloudX + 9 * unit, cloudY + 2 * unit, 5 * unit, fill: cloud)
+      }
+
+      path([[0, height * 0.61], [width * 0.16, height * 0.43], [width * 0.34, height * 0.52],
+        [width * 0.53, height * 0.66], [width * 0.76, height * 0.47], [width, height * 0.54],
+        [width, height], [0, height]], closed: true, fill: hills)
+      rect(0, height * 0.67, width, height * 0.33, fill: grass)
+      rect(0, floorY - 5 * unit, width, 15 * unit, fill: pathColor)
+
+      for i in range(12) {
+        let plantX = width * (i + 0.5) / 12
+        let plantY = height * (i % 2 == 0 ? 0.72 : 0.95)
+        let stem = mix(grass, green, 0.55)
+        line(plantX, plantY, plantX - 3 * unit, plantY - 5 * unit, stroke: stem, width: unit, cap: round)
+        line(plantX, plantY, plantX + 3 * unit, plantY - 6 * unit, stroke: stem, width: unit, cap: round)
+        if i % 3 != 1 {
+          circle(plantX + 3 * unit, plantY - 6 * unit, 2 * unit, fill: alpha(i % 2 == 0 ? yellow : magenta, 0.8))
+        }
+      }
+
+      translate(catX, floorY) {
+        scale(catUnit, catUnit, 0, 0) {
+          rect(-35, -3, 76, 8, radius: 4, fill: alpha(accent, 0.22))
+          scale(facing, 1, 0, 0) {
+            translate(0, -bob) {
+              path([[-25, -22], [-36, -22], [-45, -29], [-48, -39 + tail], [-43, -45 + tail]],
+                stroke: stripe, width: 7, cap: round)
+              line(-20, -17, -19 - step, -3, stroke: stripe, width: 7, cap: round)
+              line(14, -17, 15 + step, -3, stroke: stripe, width: 7, cap: round)
+              rect(-31, -39, 61, 31, radius: 15, fill: fur)
+              line(-23, -18, -23 + step, -2, stroke: fur, width: 8, cap: round)
+              line(9, -17, 10 - step, -2, stroke: fur, width: 8, cap: round)
+              for i in range(3) {
+                let x = -17 + i * 8
+                line(x, -36, x + 1, -28 + i % 2 * 3, stroke: stripe, width: 3, cap: round)
+              }
+              path([[11, -43], [12, -62], [25, -50]], closed: true, fill: fur)
+              path([[28, -50], [40, -60], [42, -41]], closed: true, fill: fur)
+              path([[15, -47], [15, -56], [23, -49]], closed: true, fill: muzzle)
+              path([[33, -49], [38, -54], [39, -46]], closed: true, fill: muzzle)
+              rect(7, -51, 40, 33, radius: 15, fill: fur)
+              circle(21, -32, 3, fill: alpha(red, 0.55))
+              rect(26, -33, 17, 11, radius: 5, fill: muzzle)
+              for x in [24, 38] {
+                if petTime > 0 {
+                  path([[x - 3, -37], [x, -40], [x + 3, -37]], stroke: background, width: 1.8, cap: round)
+                } else {
+                  circle(x, -39, 2.4, fill: background)
+                }
+              }
+              path([[32, -31], [38, -31], [35, -28]], closed: true, fill: stripe)
+              path([[31, -26], [35, -24], [39, -26]], stroke: background, width: 1.2, cap: round)
+              line(18, -31, 8, -33, stroke: stripe, cap: round)
+              line(18, -28, 8, -27, stroke: stripe, cap: round)
+            }
+          }
+          if petTime > 0 {
+            let progress = 1 - petTime / 1.6
+            for heart in hearts {
+              let heartX = heart.dx + heart.dx * progress * 0.12
+              let heartY = -56 - progress * heart.rise - abs(heart.dx) * 0.16
+              let color = alpha(mix(red, accent, 0.25), min(1, petTime * 2))
+              translate(heartX, heartY) {
+                scale(heart.size / 8, heart.size / 8, 0, 0) {
+                  circle(-3.5, -2, 4, fill: color)
+                  circle(3.5, -2, 4, fill: color)
+                  path([[-7, 0], [7, 0], [0, 8]], closed: true, fill: color)
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    Row {
+      fill: width
+      padding: 5
+      justify: spaceBetween
+      align: top
+
+      Row {
+        align: center
+        padding: 3
+        gap: 4
+        radius: 6
+        background: alpha(background, 0.9)
+        Button {
+          text: fedToday ? "🍽️ ✓" : "🍽️"
+          onTap: {
+            if day != null && health > 0 && !fedToday {
+              fedHealth = min(5, health + 1)
+              feedStreak = lastFeedDay == day - 1 ? feedStreak + 1 : 1
+              lastFeedDay = day
+            }
+          }
+        }
+        Text { text: "${streak} d"; style: small; fontSize: 10 }
+      }
+
+      Column {
+        width: 128
+        padding: 4
+        gap: 1
+        radius: 6
+        background: alpha(background, 0.9)
+        Text { text: "${lifeStageName} · ${level}"; style: small; fontSize: 11; bold: true }
+        Text { text: "Gezondheid ${health}/5"; style: small; fontSize: 10 }
+        Row {
+          gap: 3
+          for i in range(5) {
+            Box { weight: 1; height: 4; radius: 2; background: i < health ? green : muted }
+          }
+        }
+        Text { text: "XP ${xp}/${xpGoal} · ${streakGoal} d"; style: small; fontSize: 10 }
+        Progress { value: xp; max: xpGoal; color: accent; track: mix(background, foreground, 0.25); fill: width; height: 3 }
+      }
+    }
+  }
+}

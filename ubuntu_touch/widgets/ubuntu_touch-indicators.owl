@@ -1,0 +1,208 @@
+panel "ubuntu_touch · Indicatoren" {
+  meta { owl: 27; description: "Afzonderlijke indicatoren met actuele Android-gegevens." }
+  source modes = android.modes
+  source audio = android.volume
+  source battery = android.battery
+  source notices = android.notifications
+  source alarm = android.alarm
+  source agenda = android.calendar
+  source now = clock every 30s
+  state page = 0
+  state position = 0
+  state dragStart = null
+  state travel = 0
+  state settleFrom = 0
+  state elapsed = 0.24
+  state dateOffset = 0
+  let tabs = [
+    {icon: "✉", name: "Meldingen"},
+    {icon: "⌖", name: "Locatie"},
+    {icon: "ᛒ", name: "Bluetooth"},
+    {icon: "◉", name: "Netwerk"},
+    {icon: "♫", name: "Geluid"},
+    {icon: "▣", name: "Batterij"},
+    {icon: "◷", name: "Datum"},
+    {icon: "⚙", name: "Systeem"}
+  ]
+  let ink = foreground
+  let dim = muted
+  let highlight = accent
+  let day = fmtTime(now, "yyyy-MM-dd")
+  let midnight = parseTime(day, "yyyy-MM-dd", "UTC")
+  let chosen = fmtTime(midnight + dateOffset * 86400 + 43200, "yyyy-MM-dd", "UTC")
+  let events = agenda.events.filter(e => (e.allDay ? fmtTime(e.start, "yyyy-MM-dd", "UTC") : fmtTime(e.start, "yyyy-MM-dd")) == chosen)
+  let wide = max(1, screenWidth ?? 400)
+  let tabWidth = 76
+  let lastPage = len(tabs) - 1
+  let tabScroll = clamp((position + 0.5) * tabWidth - wide / 2, 0, max(0, tabWidth * len(tabs) - wide))
+  let highlighted = round(position)
+  opacity: 1
+  keyboard: false
+
+  component ValueRow(title, detail) {
+    Column {
+      fill: width; padding: [14, 11]; gap: 3
+      Text { text: title; font: sans; fontSize: 15; color: ink }
+      if detail != "" {
+        Text { text: detail; font: sans; fontSize: 13; color: dim }
+      }
+    }
+    Spacer { height: 1; fill: width; background: border }
+  }
+
+  component Setting(title, detail, target) {
+    Box { fill: width; onTap: settings(target); ValueRow { title: title; detail: detail } }
+  }
+
+  component Level(title, stream, level) {
+    Column {
+      fill: width; padding: [14, 11]; gap: 5
+      Row {
+        fill: width
+        Text { text: title; font: sans; fontSize: 15; color: ink; weight: 1 }
+        Text { text: str(level ?? 0) + "%"; font: sans; color: dim }
+      }
+      Slider { value: level ?? 0; fill: width; color: highlight; track: border; live: true; onChange: volume(value, stream) }
+    }
+  }
+
+  // Both the page track and the underline use the same fractional position.
+  fps: dragStart == null && position != page ? 60 : 1
+  every frame {
+    if dragStart == null && position != page {
+      elapsed = min(elapsed + dt, 0.24)
+      let progress = 1 - pow(1 - elapsed / 0.24, 3)
+      position = elapsed == 0.24 ? page : settleFrom + (page - settleFrom) * progress
+    }
+  }
+
+  component IndicatorPage(index) {
+    Column {
+      width: wide; fill: height; scroll: true; gap: 0; background: background
+      offset: [(index - position) * wide, 0]
+      Text { text: tabs[index].name; font: sans; fontSize: 23; fontWeight: 300; color: ink; padding: [14, 14] }
+      if index == 0 {
+        if !notices.available {
+          Text { text: "Meldingstoegang toestaan  ›"; font: sans; color: highlight; padding: [14, 12]; onTap: notification("open", "") }
+        } else if len(notices.items) == 0 {
+          ValueRow { title: "Geen meldingen"; detail: "" }
+        } else {
+          if len(notices.items.filter(n => n.clearable)) > 0 {
+            Text { text: "Wis meldingen"; font: sans; color: highlight; padding: [14, 10]; onTap: notification("clear") }
+          }
+          for n in notices.items key n.key {
+            Row {
+              fill: width; align: center; gap: 8; padding: [8, 0]
+              Image { src: n.icon; size: 23; label: n.app }
+              Box {
+                weight: 1; onTap: notification("open", n.key)
+                ValueRow {
+                  title: n.title == "" || n.title == null ? n.app : n.title
+                  detail: n.app + "  ·  " + fmtTime(n.time, "HH:mm") + (n.text != "" && n.text != null ? "\n" + n.text : "")
+                }
+              }
+              if n.clearable {
+                Text { text: "×"; font: sans; color: dim; fontSize: 22; padding: [9, 9]; onTap: notification("dismiss", n.key) }
+              }
+            }
+          }
+        }
+      } else if index == 1 {
+        Setting { title: "Locatie-instellingen  ›"; detail: modes.location ? "Aan" : "Uit"; target: "location" }
+      } else if index == 2 {
+        Setting { title: "Bluetooth-instellingen  ›"; detail: modes.bluetooth ? "Aan" : "Uit"; target: "bluetooth" }
+      } else if index == 3 {
+        Setting { title: "Wifi  ›"; detail: modes.wifi ? "Aan" : "Uit"; target: "wifi" }
+        Setting { title: "Mobiel netwerk  ›"; detail: ""; target: "data" }
+        Setting { title: "Vliegtuigmodus  ›"; detail: modes.airplane ? "Aan" : "Uit"; target: "airplane" }
+      } else if index == 4 {
+        Level { title: "Media"; stream: "media"; level: audio.level }
+        Level { title: "Beltoon"; stream: "ring"; level: audio.ring.level }
+        Level { title: "Meldingen"; stream: "notification"; level: audio.notification.level }
+        Setting { title: "Audio-uitvoer  ›"; detail: audio.output.name ?? ""; target: "output" }
+        Box { fill: width; onTap: dnd("toggle"); ValueRow { title: "Niet storen omschakelen"; detail: modes.dnd ? "Aan" : "Uit" } }
+        Setting { title: "Geluidsinstellingen  ›"; detail: ""; target: "sound" }
+      } else if index == 5 {
+        ValueRow { title: battery.level == null ? "Batterijstatus niet beschikbaar" : str(battery.level) + "%"; detail: battery.level == null ? "" : battery.charging ? "Wordt opgeladen" : "Op batterij" }
+        Setting { title: "Helderheid en scherm  ›"; detail: modes.brightness == null ? "" : str(modes.brightness) + "%" + (modes.autoBrightness ? " · Automatisch" : ""); target: "display" }
+        Setting { title: "Batterij-instellingen  ›"; detail: ""; target: "battery" }
+      } else if index == 6 {
+        ValueRow { title: fmtTime(now, "HH:mm"); detail: alarm.set ? "Volgend alarm · " + fmtTime(alarm.time, "EEE HH:mm") : "Geen alarm ingesteld" }
+        Row {
+          fill: width; align: center; gap: 8; padding: [8, 0]
+          Text { text: "‹"; font: sans; color: highlight; fontSize: 25; padding: [12, 8]; onTap: dateOffset = dateOffset - 1 }
+          Text { text: fmtTime(midnight + dateOffset * 86400 + 43200, "EEE d MMM yyyy", "UTC"); font: sans; color: ink; weight: 1; align: center; onTap: dateOffset = 0 }
+          Text { text: "›"; font: sans; color: highlight; fontSize: 25; padding: [12, 8]; onTap: dateOffset = dateOffset + 1 }
+        }
+        if !agenda.granted {
+          Text { text: "Agendatoegang toestaan  ›"; font: sans; color: highlight; padding: [14, 10]; onTap: calendar("request") }
+        } else if len(events) == 0 {
+          ValueRow { title: "Geen afspraken op deze dag"; detail: "" }
+        } else {
+          for e in events key e.id {
+            ValueRow { title: e.title; detail: e.allDay ? "Hele dag" : fmtTime(e.start, "HH:mm") }
+          }
+        }
+      } else if index == 7 {
+        Box { fill: width; onTap: launcher("settings"); ValueRow { title: "Omalauncher-instellingen  ›"; detail: "" } }
+        Box { fill: width; onTap: launcher("style"); ValueRow { title: "Vormgeving  ›"; detail: "" } }
+        Setting { title: "Android-weergave  ›"; detail: modes.rotate ? "Automatisch draaien aan" : "Automatisch draaien uit"; target: "display" }
+        Setting { title: "Android-thema  ›"; detail: modes.dark ? "Donker" : "Licht"; target: "dark" }
+      }
+    }
+  }
+
+  Column {
+    fill: true; background: background; gap: 0; drag: horizontal
+    onDrag: {
+      if dragStart == null {
+        dragStart = position
+        travel = 0
+      }
+      travel = travel + dx
+      position = clamp(dragStart - travel / wide, 0, lastPage)
+    }
+    onDragEnd: {
+      if dragStart != null {
+        let start = round(dragStart)
+        let direction = travel < -42 || (travel < -8 && vx < -550) ? 1 :
+          travel > 42 || (travel > 8 && vx > 550) ? -1 : 0
+        page = clamp(start + direction, 0, lastPage)
+        settleFrom = position
+        elapsed = 0
+        dragStart = null
+      }
+    }
+
+    Box {
+      fill: width; align: topStart; clip: true; background: surface
+      for item, i in tabs key item.name {
+        Column {
+          width: tabWidth; gap: 0; align: center; padding: [2, 0]
+          offset: [i * tabWidth - tabScroll, 0]
+          onTap: {
+            dragStart = null
+            settleFrom = position
+            elapsed = 0
+            page = i
+          }
+          Text { text: item.icon + (i == 0 && notices.count > 0 ? " " + str(notices.count) : ""); font: sans; fontSize: 19; color: highlighted == i ? ink : dim; padding: [0, 7] }
+          Text { text: item.name; font: sans; fontSize: 11; color: highlighted == i ? ink : dim; padding: [0, 4] }
+        }
+      }
+    }
+    Box {
+      fill: width; height: 2; align: start; clip: true; background: surface
+      Spacer { width: tabWidth; height: 2; background: highlight; offset: [position * tabWidth - tabScroll, 0] }
+    }
+
+    Box {
+      fill: width; weight: 1; align: topStart; clip: true
+      for item, i in tabs key item.name {
+        if abs(i - position) < 1.001 {
+          IndicatorPage { index: i }
+        }
+      }
+    }
+  }
+}

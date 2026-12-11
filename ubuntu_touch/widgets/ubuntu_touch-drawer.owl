@@ -1,0 +1,203 @@
+widget "ubuntu_touch" {
+  size: 1x10
+  padding: 0
+  meta { owl: 27; description: "Een zoekbare appbibliotheek met verticale favorieten." }
+  source drawer = android.drawer
+  source recent = android.recent
+  state inlineQuery = ""
+  state favorites = [] persist
+  state menu = ""
+  state drawerMotion = ""
+  state motionElapsed = 0
+  state motionFrom = 0
+  state drawerProgress = 1
+  state dismissDrag = 0
+  let apps = drawer.apps.filter(a => a.kind == "android")
+  let search = trim(inlineQuery)
+  let results = len(search) > 0 ? rank(apps, search) : apps
+  let pinned = apps.filter(a => contains(favorites, a.key))
+  let recentKeys = recent.filter(a => a.kind == "android" && !contains(favorites, a.key)).map(a => a.key)
+  let recentApps = recentKeys.map(key => apps.filter(a => a.key == key)[0]).filter(a => a != null)
+  // Align home with the native screen frame and its close-button row.
+  let frameInset = 12
+  let frameTop = 56
+  let dockWidth = max(24, (tileWidth ?? 60) - frameInset)
+  let dockHeight = max(120, tileHeight ?? screenHeight ?? 600)
+  let dockIconSize = min(dockWidth, 48)
+  let dockButtonHeight = 48
+  let dockGap = 6
+  let appGap = 7
+  let appSlots = max(0, floor((dockHeight - 2 * (dockButtonHeight + dockGap) + appGap) / (dockIconSize + appGap)))
+  let dock = flatten([pinned, take(recentApps, max(0, appSlots - len(pinned)))])
+  let cols = clamp(floor(((screenWidth ?? 400) - dockWidth - 20) / 77), 2, 9)
+  background: transparent
+
+  fps: drawerMotion != "" ? 60 : 1
+  every frame {
+    if drawerMotion != "" {
+      let duration = drawerMotion == "enter" ? 0.24 : 0.18
+      motionElapsed = min(motionElapsed + (motionElapsed == 0 ? min(dt, 0.016) : dt), duration)
+      let fraction = motionElapsed / duration
+      drawerProgress = drawerMotion == "enter" ? 1 - pow(1 - fraction, 3) : motionFrom * (1 - pow(fraction, 2))
+      if motionElapsed == duration {
+        if drawerMotion == "exit" { close() }
+        drawerMotion = ""
+      }
+    }
+  }
+
+  component AppIcon(a, diameter) {
+    Box {
+      size: diameter; align: center; radius: diameter * 0.23; clip: true
+      background: linear(0, 0, 1, 1, [mix(a.color ?? accent, surface, 0.55), surface])
+      if a.icon != null {
+        Image { src: a.icon; size: diameter * 0.81; label: a.name }
+      } else {
+        Text { text: a.initials; font: sans; color: foreground; fontSize: 17 }
+      }
+      if a.dot {
+        Box { size: diameter; align: topEnd; padding: 3
+          Box { size: 8; radius: 4; background: accent }
+        }
+      }
+    }
+  }
+
+  component FavoriteMenu(a, slot) {
+    Popup {
+        visible: menu == slot + a.key; onDismiss: menu = ""; width: 208; background: surface
+        Text {
+          text: contains(favorites, a.key) ? "Losmaken uit favorieten" : "Vastmaken aan favorieten"
+          font: sans; color: foreground; fill: width; padding: [12, 14]
+          onTap: {
+            favorites = contains(favorites, a.key) ? favorites.filter(key => key != a.key) : flatten([favorites, [a.key]])
+            menu = ""
+          }
+        }
+        Text { text: "App-info"; font: sans; color: foreground; fill: width; padding: [12, 14]; onTap: { menu = ""; appAction("info", a.key) } }
+    }
+  }
+
+  component Cell(a) {
+    Column {
+      weight: 1; align: center; gap: 6; padding: [2, 5]
+      onTap: { inlineQuery = ""; close(); open(a.key) }
+      onLongPress: { haptic(); menu = "grid:" + a.key }
+      AppIcon { a: a; diameter: 48 }
+      Text { text: a.name; font: sans; color: foreground; fontSize: 11; maxLines: 2; minLines: 2; fill: width; align: center }
+      FavoriteMenu { a: a; slot: "grid:" }
+    }
+  }
+
+  component Dock(inLibrary) {
+    Column {
+      width: dockWidth; height: dockHeight; align: center; gap: dockGap; background: surface
+      offset: [0, inLibrary ? -frameTop : 0]
+      Text {
+        text: "▦"; font: sans; fontSize: 24; color: accent
+        align: center; fill: width; height: dockButtonHeight; padding: [0, 7]
+        onTap: {
+          inlineQuery = ""
+          menu = ""
+          if inLibrary {
+            if drawerMotion != "exit" {
+              motionElapsed = 0
+              motionFrom = drawerProgress
+              drawerMotion = "exit"
+            }
+          } else {
+            motionElapsed = 0
+            drawerProgress = 0
+            drawerMotion = "enter"
+            screen()
+          }
+        }
+      }
+      Column {
+        weight: 1; lazy: true; gap: appGap; fill: width; align: center
+        for a in dock key a.key {
+          Box {
+            onTap: {
+              if inLibrary { close() }
+              open(a.key)
+            }
+            onLongPress: { haptic(); menu = (inLibrary ? "library:" : "home:") + a.key }
+            AppIcon { a: a; diameter: dockIconSize }
+            FavoriteMenu { a: a; slot: inLibrary ? "library:" : "home:" }
+          }
+        }
+      }
+      Text {
+        text: "⚙"; font: sans; fontSize: 22; align: center; fill: width; height: dockButtonHeight; padding: [0, 7]; color: muted
+        onTap: { if inLibrary { close() }; launcher("settings") }
+      }
+    }
+  }
+
+  Row {
+    fill: true; gap: 0; align: top
+    Spacer { width: frameInset }
+    Column {
+      width: dockWidth; fill: height; gap: 0; background: surface
+      Dock { inLibrary: false }
+    }
+  }
+
+  screen {
+    title: ""
+    Box {
+      fill: true; align: topStart
+      Canvas {
+        fill: true
+        rect(0, -frameTop, dockWidth, height + frameTop + frameInset, fill: surface)
+      }
+      Row {
+        fill: true; gap: 0; align: top
+        Dock { inLibrary: true }
+        Box {
+          weight: 1; fill: height; align: topStart; clip: true; drag: horizontal
+          onPress: dismissDrag = 0
+          onDrag: dismissDrag = dismissDrag + dx
+          onDragEnd: {
+            if drawerMotion != "exit" && (dismissDrag < -48 || (dismissDrag < -8 && vx < -550)) {
+              motionElapsed = 0
+              motionFrom = drawerProgress
+              drawerMotion = "exit"
+            }
+            dismissDrag = 0
+          }
+          Column {
+            fill: true; gap: 10; padding: [10, 12]
+            offset: [-(1 - drawerProgress) * max(0, (screenWidth ?? 400) - dockWidth), 0]
+            background: alpha(background, 0.96)
+            Row {
+              fill: width; background: surface; radius: 3; border: 1; borderColor: border; gap: 4; align: center; padding: [9, 0]
+              Text { text: "⌕"; font: sans; color: muted; fontSize: 21 }
+              Input { weight: 1; color: foreground; placeholder: "Zoeken…"; underline: false; text: inlineQuery; onChange: inlineQuery = value; onSubmit: { if len(results) > 0 && len(search) > 0 { let key = results[0].key; inlineQuery = ""; close(); open(key) } } }
+              if len(inlineQuery) > 0 {
+                Text { text: "×"; font: sans; color: foreground; fontSize: 22; padding: [8, 6]; onTap: inlineQuery = "" }
+              }
+            }
+            if len(results) == 0 {
+              Text { text: "Geen apps gevonden"; font: sans; color: muted; padding: 10 }
+            }
+            Column {
+              weight: 1; fill: width; lazy: true; gap: 0
+              for row, i in chunk(results, cols) key i {
+                Row {
+                  gap: 0; fill: width
+                  for a in row key a.key { Cell { a: a } }
+                  for unused in range(0, cols - len(row)) { Spacer { weight: 1 } }
+                }
+              }
+            }
+          }
+        }
+      }
+      Text {
+        text: "Apps"; font: sans; fontSize: 20; color: foreground
+        fill: width; align: center; offset: [0, -38]
+      }
+    }
+  }
+}

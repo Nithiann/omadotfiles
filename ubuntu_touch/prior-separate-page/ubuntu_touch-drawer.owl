@@ -1,0 +1,124 @@
+face "ubuntu_touch" {
+  page: -1
+  meta { owl: 27; description: "Een zoekbare appbibliotheek met verticale favorieten." }
+  source drawer = android.drawer
+  source recent = android.recent
+  state inlineQuery = ""
+  state favorites = [] persist
+  state menu = ""
+  state libraryOpen = false
+  state lift = 0
+  let apps = drawer.apps.filter(a => a.kind == "android")
+  let search = trim(inlineQuery)
+  let results = len(search) > 0 ? rank(apps, search) : apps
+  let pinned = apps.filter(a => contains(favorites, a.key))
+  let recentKeys = recent.filter(a => a.kind == "android").map(a => a.key)
+  let recentApps = recentKeys.map(key => apps.filter(a => a.key == key)[0]).filter(a => a != null)
+  let dock = len(pinned) > 0 ? pinned : take(recentApps, 7)
+  let cols = clamp(floor(((screenWidth ?? 400) - 74) / 77), 2, 9)
+  background: transparent
+
+  component AppIcon(a) {
+    Box {
+      size: 48; align: center; radius: 11; clip: true
+      background: linear(0, 0, 1, 1, [mix(a.color ?? accent, surface, 0.55), surface])
+      if a.icon != null {
+        Image { src: a.icon; size: 39; label: a.name }
+      } else {
+        Text { text: a.initials; font: sans; color: foreground; fontSize: 17 }
+      }
+      if a.dot {
+        Box { size: 48; align: topEnd; padding: 3
+          Box { size: 8; radius: 4; background: accent }
+        }
+      }
+    }
+  }
+
+  component FavoriteMenu(a, slot) {
+    Popup {
+        visible: menu == slot + a.key; onDismiss: menu = ""; width: 208; background: surface
+        Text {
+          text: contains(favorites, a.key) ? "Losmaken uit favorieten" : "Vastmaken aan favorieten"
+          font: sans; color: foreground; fill: width; padding: [12, 14]
+          onTap: {
+            favorites = contains(favorites, a.key) ? favorites.filter(key => key != a.key) : flatten([favorites, [a.key]])
+            menu = ""
+          }
+        }
+        Text { text: "App-info"; font: sans; color: foreground; fill: width; padding: [12, 14]; onTap: { menu = ""; appAction("info", a.key) } }
+    }
+  }
+
+  component Cell(a) {
+    Column {
+      weight: 1; align: center; gap: 6; padding: [2, 5]
+      onTap: { libraryOpen = false; inlineQuery = ""; open(a.key) }
+      onLongPress: { haptic(); menu = "grid:" + a.key }
+      AppIcon { a: a }
+      Text { text: a.name; font: sans; color: foreground; fontSize: 11; maxLines: 2; minLines: 2; fill: width; align: center }
+      FavoriteMenu { a: a; slot: "grid:" }
+    }
+  }
+
+  Row {
+    fill: true; gap: 0
+    Column {
+      width: 60; fill: height; align: center; gap: 8; padding: [0, 10]; background: surface
+      Text { text: libraryOpen ? "‹" : "▦"; font: sans; fontSize: 26; color: accent; align: center; width: 48; padding: [0, 7]; onTap: { libraryOpen = !libraryOpen; inlineQuery = "" } }
+      Column {
+        weight: 1; scroll: true; gap: 8; fill: width; align: center
+        for a in dock key a.key {
+          Box {
+            onTap: { libraryOpen = false; inlineQuery = ""; open(a.key) }
+            onLongPress: { haptic(); menu = "dock:" + a.key }
+            AppIcon { a: a }
+            FavoriteMenu { a: a; slot: "dock:" }
+          }
+        }
+      }
+      Text { text: "⚙"; font: sans; fontSize: 23; align: center; width: 48; padding: [0, 9]; color: muted; onTap: launcher("settings") }
+    }
+    if !libraryOpen {
+      Box {
+        weight: 1; fill: height; align: bottom
+        Box {
+          fill: width; height: 96; drag: vertical
+          onPress: lift = 0
+          onDrag: lift = lift + dy
+          onDragEnd: {
+            if lift < -48 || vy < -550 { libraryOpen = true }
+            lift = 0
+          }
+        }
+      }
+    }
+    if libraryOpen {
+      Column {
+        weight: 1; fill: height; gap: 10; padding: [10, 12]
+        background: alpha(background, 0.96)
+        Row {
+          fill: width; background: surface; radius: 3; border: 1; borderColor: border; gap: 4; align: center; padding: [9, 0]
+          Text { text: "⌕"; font: sans; color: muted; fontSize: 21 }
+          Input { weight: 1; color: foreground; placeholder: "Zoeken…"; underline: false; text: inlineQuery; onChange: inlineQuery = value; onSubmit: { if len(results) > 0 && len(search) > 0 { let key = results[0].key; libraryOpen = false; inlineQuery = ""; open(key) } } }
+          if len(inlineQuery) > 0 {
+            Text { text: "×"; font: sans; color: foreground; fontSize: 22; padding: [8, 6]; onTap: inlineQuery = "" }
+          }
+        }
+        if len(results) == 0 {
+          Text { text: "Geen apps gevonden"; font: sans; color: muted; padding: 10 }
+        }
+        Column {
+          weight: 1; fill: width; lazy: true; gap: 0
+          for row, i in chunk(results, cols) key i {
+            Row {
+              gap: 0; fill: width
+              for a in row key a.key { Cell { a: a } }
+              for unused in range(0, cols - len(row)) { Spacer { weight: 1 } }
+            }
+          }
+        }
+      }
+    }
+  }
+}

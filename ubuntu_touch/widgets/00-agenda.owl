@@ -1,0 +1,356 @@
+face "Agenda" {
+  page: 0
+  meta { owl: 21; description: "Maandrooster met afspraken uit je Android-agenda." }
+
+  source today = clock every 1m
+  source agenda = android.calendar
+  source upcoming = cmd('events=$(omalauncher calendar 365) && printf \'{"readAt":%s,"events":%s}\n\' "$(date +%s)" "$events"') every 1m json optional
+  state savedYear = null persist
+  state monthOffset = 0
+  state expandedDay = ""
+  state selectedEventId = null
+  state detailDrag = 0
+  state lastPress = null
+  state modalOrigin = null
+  state modalProgress = 0
+  state modalClosing = false
+  state afterClose = ""
+
+  let daySeconds = 86400
+  let weekdays = ["ma", "di", "wo", "do", "vr", "za", "zo"]
+  let weekdayNames = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+  let todayKey = fmtTime(today, "yyyy-MM-dd")
+  let todayUtc = parseTime(todayKey, null, "UTC")
+  let liveEndUtc = todayUtc + 14 * daySeconds
+  let liveEnd = parseTime(fmtTime(liveEndUtc, "yyyy-MM-dd", "UTC"))
+  let currentMonth = num(fmtTime(today, "yyyy", null, "en")) * 12 + num(fmtTime(today, "MM", null, "en")) - 1
+  let month = currentMonth + monthOffset
+  let monthKey = "${floor(month / 12)}-${pad(month % 12 + 1, 2, "0")}"
+  let nextMonth = month + 1
+  let nextMonthKey = "${floor(nextMonth / 12)}-${pad(nextMonth % 12 + 1, 2, "0")}"
+
+  // Use UTC for grid arithmetic, then convert the date labels to local times.
+  let monthStart = parseTime(monthKey + "-01", null, "UTC")
+  let nextMonthStart = parseTime(nextMonthKey + "-01", null, "UTC")
+  let leading = indexOf(weekdayNames, fmtTime(monthStart, "EEE", "UTC", "en"))
+  let weekCount = ceil((leading + (nextMonthStart - monthStart) / daySeconds) / 7)
+  let gridGap = 4
+  let freshYear = linux ? upcoming.events : null
+  let needsAccess = !agenda.granted
+  let pastMonth = nextMonthStart <= todayUtc
+  let rangeEnd = freshYear != null ? todayUtc + 365 * daySeconds : max(liveEndUtc, savedYear.end ?? 0)
+  let beyondRange = monthStart >= rangeEnd
+  let showSnapshot = freshYear == null && nextMonthStart > liveEndUtc && !pastMonth && !beyondRange
+  let footerHeight = needsAccess ? 46 : ((pastMonth || showSnapshot || beyondRange) ? 42 : 0)
+  let cellHeight = max(65, floor((tileHeight - screenInset - 135 - footerHeight - gridGap * (weekCount - 1)) / weekCount))
+  let eventLines = cellHeight >= 110 ? 2 : 1
+  let eventSlots = cellHeight >= 91 ? 3 : 2
+  let events = !agenda.granted ? [] : (freshYear ?? flatten([agenda.events ?? [], filter(savedYear.events ?? [], e => e.start >= liveEnd)]))
+  let selectedEvent = find(events, e => e.id == selectedEventId)
+  let modalOpen = selectedEvent != null || expandedDay != ""
+  let modalEase = modalProgress * modalProgress * (3 - 2 * modalProgress)
+  let expandedStart = parseTime(expandedDay)
+  let expandedEnd = parseTime(fmtTime(parseTime(expandedDay, null, "UTC") + daySeconds, "yyyy-MM-dd", "UTC"))
+  let expandedEvents = expandedDay == "" ? [] : filter(events, e => e.start < expandedEnd && (e.end > expandedStart || e.start >= expandedStart))
+
+  on upcoming first {
+    if agenda.granted && value.events != null {
+      let day = fmtTime(value.readAt, "yyyy-MM-dd")
+      let end = parseTime(day, null, "UTC") + 365 * daySeconds
+      if savedYear.readAt == null || savedYear.end != end || savedYear.events != value.events {
+        savedYear = {end: end, readAt: value.readAt, events: value.events}
+      }
+    }
+  }
+
+  on agenda first {
+    if value.granted == false { savedYear = null }
+  }
+
+  every frame {
+    if modalOpen {
+      if modalClosing {
+        modalProgress = max(0, modalProgress - dt / 0.20)
+        if modalProgress == 0 {
+          if afterClose == "event" && selectedEvent != null { calendar("open", selectedEvent) }
+          if startsWith(afterClose, "page:") { launcher(afterClose) }
+          selectedEventId = null
+          expandedDay = ""
+          afterClose = ""
+          modalClosing = false
+        }
+      } else {
+        if modalProgress < 1 { modalProgress = min(1, modalProgress + dt / 0.25) }
+      }
+    }
+  }
+
+  padding: 0
+  background: alpha(background, 0.86)
+
+  Box {
+    fill: true
+    align: center
+    // The parent receives the touch in face coordinates, even inside the scrolling grid.
+    onPress: lastPress = [x, y]
+
+    Column {
+      fill: true
+      gap: 10
+      padding: [max(8, (tileWidth - 760) / 2), 10, max(8, (tileWidth - 760) / 2), screenInset + 8]
+
+      Row {
+        fill: width
+        align: center
+        gap: 8
+        Text { text: "Agenda"; font: sans; fontSize: 24; bold: true; weight: 1 }
+        Button {
+          text: "Vandaag"
+          radius: 12
+          onTap: { monthOffset = 0; expandedDay = "" }
+        }
+      }
+
+      Row {
+        fill: width
+        align: center
+        gap: 8
+        Button {
+          text: "‹"
+          size: 44
+          radius: 12
+          onTap: { monthOffset = monthOffset - 1; expandedDay = "" }
+        }
+        Text {
+          text: capitalize(fmtTime(monthStart, "MMMM yyyy", "UTC", "nl"))
+          font: sans
+          fontSize: 20
+          bold: true
+          align: center
+          maxLines: 1
+          weight: 1
+        }
+        Button {
+          text: "›"
+          size: 44
+          radius: 12
+          onTap: { monthOffset = monthOffset + 1; expandedDay = "" }
+        }
+      }
+
+      Column {
+        weight: 1
+        fill: width
+        scroll: true
+        gap: 4
+
+        Grid {
+          columns: 7
+          gap: gridGap
+          fill: width
+          for weekday in weekdays key weekday {
+            Text { text: weekday; font: sans; fontSize: 12; color: muted; align: center; bold: true }
+          }
+        }
+
+        Grid {
+          columns: 7
+          gap: gridGap
+          fill: width
+          for index in range(weekCount * 7) key index {
+            let date = monthStart + (index - leading) * daySeconds
+            let dateKey = fmtTime(date, "yyyy-MM-dd", "UTC")
+            let dayStart = parseTime(dateKey)
+            let dayEnd = parseTime(fmtTime(date + daySeconds, "yyyy-MM-dd", "UTC"))
+            let inMonth = startsWith(dateKey, monthKey)
+            let isToday = dateKey == todayKey
+            let dayEvents = filter(events, e => e.start < dayEnd && (e.end > dayStart || e.start >= dayStart))
+            let shown = len(dayEvents) > eventSlots ? eventSlots - 1 : eventSlots
+
+            Column {
+              height: cellHeight
+              fill: width
+              padding: [3, 4]
+              gap: 2
+              radius: 9
+              background: isToday ? alpha(accent, 0.14) : alpha(foreground, inMonth ? 0.065 : 0.025)
+              border: isToday ? 1 : 0
+              borderColor: accent
+              clip: true
+              onTap: url("content://com.android.calendar/time/${round((dayStart + 43200) * 1000)}")
+
+              Text {
+                text: fmtTime(date, "d", "UTC", "nl")
+                font: sans
+                fontSize: 14
+                bold: inMonth
+                color: isToday ? accent : (inMonth ? foreground : muted)
+                align: center
+              }
+
+              for event in take(dayEvents, shown) key event.id {
+                Text {
+                  text: event.title == "" ? "Afspraak" : event.title
+                  font: sans
+                  fontSize: 11
+                  maxLines: eventLines
+                  fill: width
+                  padding: [2, 1]
+                  radius: 5
+                  background: alpha(event.color ?? accent, 0.28)
+                  onTap: {
+                    modalOrigin = lastPress
+                    modalProgress = 0
+                    selectedEventId = event.id
+                  }
+                }
+              }
+
+              if len(dayEvents) > shown {
+                Text {
+                  text: "+${len(dayEvents) - shown}"
+                  font: sans
+                  fontSize: 11
+                  bold: true
+                  align: center
+                  color: accent
+                  onTap: {
+                    modalOrigin = lastPress
+                    modalProgress = 0
+                    expandedDay = dateKey
+                  }
+                }
+              }
+
+            }
+          }
+        }
+      }
+
+      if needsAccess {
+        Button { text: "Agendatoegang geven"; radius: 12; onTap: calendar("request") }
+      } else {
+        if pastMonth {
+          Text { text: "Afgelopen afspraken zijn beschikbaar in je agenda-app."; font: sans; style: small; color: muted }
+        } else {
+          if showSnapshot {
+            Text {
+              text: savedYear.end > liveEndUtc ? "Afspraken verder dan twee weken vooruit · opgeslagen op " + fmtTime(savedYear.readAt, "d MMM yyyy", null, "nl") : "Er zijn live afspraken voor de komende twee weken."
+              font: sans
+              style: small
+              color: muted
+            }
+          } else {
+            if beyondRange {
+              Text { text: "Deze maand ligt buiten het bereik van het afsprakenoverzicht."; font: sans; style: small; color: muted }
+            }
+          }
+        }
+      }
+    }
+
+    if modalOpen {
+      Box {
+        fill: true
+        align: center
+        drag: horizontal
+        onPress: detailDrag = 0
+        onDrag: detailDrag = detailDrag + dx
+        onDragEnd: {
+          if !modalClosing && (abs(detailDrag) > 40 || abs(vx) > 350) {
+            // Agenda sits on page 0, between the empty face page and the first tile page.
+            afterClose = (detailDrag == 0 ? vx : detailDrag) < 0 ? "page:1" : "page:-1"
+            modalClosing = true
+          }
+          detailDrag = 0
+        }
+
+        Box {
+          fill: true
+          background: alpha(black, 0.42 * modalEase)
+          ripple: false
+          onTap: modalClosing = true
+        }
+
+        Column {
+          width: min(340, tileWidth - 44)
+          padding: 16
+          gap: 10
+          background: background
+          radius: 14
+          border: 1
+          borderColor: alpha(foreground, 0.2)
+          scale: lerp(0.06, 1, modalEase)
+          opacity: min(1, modalEase * 2)
+          offset: [
+            ((modalOrigin[0] ?? tileWidth / 2) - tileWidth / 2) * (1 - modalEase),
+            ((modalOrigin[1] ?? tileHeight / 2) - tileHeight / 2) * (1 - modalEase)
+          ]
+          ripple: false
+          onTap: detailDrag = 0
+          Row {
+            fill: width
+            align: center
+            Text {
+              text: selectedEvent == null ? capitalize(fmtTime(expandedStart, "EEEE d MMMM", null, "nl")) : (selectedEvent.title == "" ? "Afspraak" : selectedEvent.title)
+              weight: 1
+              font: sans
+              fontSize: 20
+              bold: true
+              maxLines: 5
+            }
+            Button { text: "×"; size: 44; radius: 12; onTap: modalClosing = true }
+          }
+          if selectedEvent != null {
+            let start = fmtTime(selectedEvent.start, "EEEE d MMMM", null, "nl")
+            let endTime = selectedEvent.end - (selectedEvent.allDay ? 1 : 0)
+            let sameDay = fmtTime(selectedEvent.start, "yyyy-MM-dd") == fmtTime(endTime, "yyyy-MM-dd")
+            let end = fmtTime(endTime, "EEEE d MMMM", null, "nl")
+            let date = capitalize(start) + (sameDay ? "" : " – " + end)
+            let time = selectedEvent.allDay ? "Hele dag" : fmtTime(selectedEvent.start, "HH:mm") + "–" + fmtTime(selectedEvent.end, "HH:mm")
+
+            Text { text: date; font: sans; bold: true }
+            Text { text: time; font: sans }
+            if selectedEvent.location != "" {
+              Text { text: selectedEvent.location; font: sans; maxLines: 3 }
+            }
+            if selectedEvent.calendar != "" {
+              Text { text: selectedEvent.calendar; font: sans; color: muted; maxLines: 2 }
+            }
+            Button {
+              text: "Open in agenda"
+              radius: 12
+              onTap: {
+                if !modalClosing { afterClose = "event"; modalClosing = true }
+              }
+            }
+          } else {
+            Column {
+              fill: width
+              height: min(280, max(52, len(expandedEvents) * 60))
+              scroll: true
+              for event in expandedEvents key event.id {
+                Column {
+                  fill: width
+                  padding: [4, 3]
+                  gap: 1
+                  onTap: {
+                    if !modalClosing {
+                      modalOrigin = lastPress
+                      modalProgress = 0
+                      expandedDay = ""
+                      selectedEventId = event.id
+                    }
+                  }
+                  Text { text: event.title == "" ? "Afspraak" : event.title; maxLines: 2 }
+                  Text { text: event.allDay ? "Hele dag" : fmtTime(event.start, "HH:mm"); style: small; color: muted }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+  }
+}

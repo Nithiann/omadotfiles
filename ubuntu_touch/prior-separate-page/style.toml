@@ -1,0 +1,38 @@
+version = 1
+theme = "ubuntu_touch"
+background = "suru-fold.png"
+
+[home]
+home-page = -1
+recent-apps = false
+app-tiles = false
+empty-page-left = false
+empty-page-right = false
+parallax = false
+single-page = true
+app-animation = true
+
+[widgets]
+gaps-in = 2
+gaps-out = 0
+opacity = 0.94
+frost = false
+border-width = 0
+
+[status-bar]
+shown = true
+framed = true
+background = "theme"
+opacity = 1
+border-width = 0
+
+[screens]
+gaps-out = 0
+border-width = 0
+
+[corners]
+scale = 0.15
+
+[gestures]
+swipe-up = "none"
+swipe-down = "ubuntu_touch-indicators.owl"

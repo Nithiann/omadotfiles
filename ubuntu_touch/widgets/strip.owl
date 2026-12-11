@@ -1,0 +1,192 @@
+strip "favorite apps" {
+  meta { description: "Fixed favorite apps above the prompt bar"; version: "1.0"; license: "MIT"; category: "system"; owl: 27 }
+  // The long-press menu's entries, by appAction's words, in the phone's language where it has a set.
+  strings {
+    en { pin: "add to home"; info: "app info"; uninstall: "uninstall"; remove: "remove"; edit: "edit"; voice: "edit by voice"; share: "share" }
+    id { pin: "tambah ke layar utama"; info: "info aplikasi"; uninstall: "uninstal"; remove: "hapus"; edit: "edit"; voice: "edit dengan suara"; share: "bagikan" }
+    es { pin: "agregar a inicio"; info: "info de la app"; uninstall: "desinstalar"; remove: "quitar"; edit: "editar"; voice: "editar por voz"; share: "compartir" }
+    pt { pin: "adicionar à tela inicial"; info: "informações do app"; uninstall: "desinstalar"; remove: "remover"; edit: "editar"; voice: "editar por voz"; share: "compartilhar" }
+    de { pin: "zum startbildschirm hinzufügen"; info: "app-info"; uninstall: "deinstallieren"; remove: "entfernen"; edit: "bearbeiten"; voice: "per sprache bearbeiten"; share: "teilen" }
+    zh { pin: "添加到主屏幕"; info: "应用信息"; uninstall: "卸载"; remove: "移除"; edit: "编辑"; voice: "语音编辑"; share: "分享" }
+    ru { pin: "добавить на главный экран"; info: "о приложении"; uninstall: "удалить"; remove: "убрать"; edit: "изменить"; voice: "изменить голосом"; share: "поделиться" }
+    ja { pin: "ホームに追加"; info: "アプリ情報"; uninstall: "アンインストール"; remove: "削除"; edit: "編集"; voice: "音声で編集"; share: "共有" }
+    uk { pin: "додати на головний екран"; info: "про додаток"; uninstall: "видалити"; remove: "прибрати"; edit: "змінити"; voice: "змінити голосом"; share: "поділитися" }
+    fr { pin: "ajouter à l’accueil"; info: "infos sur l’appli"; uninstall: "désinstaller"; remove: "retirer"; edit: "modifier"; voice: "modifier à la voix"; share: "partager" }
+    tr { pin: "ana ekrana ekle"; info: "uygulama bilgileri"; uninstall: "yüklemeyi kaldır"; remove: "kaldır"; edit: "düzenle"; voice: "sesle düzenle"; share: "paylaş" }
+    it { pin: "aggiungi alla schermata home"; info: "informazioni app"; uninstall: "disinstalla"; remove: "rimuovi"; edit: "modifica"; voice: "modifica con la voce"; share: "condividi" }
+    vi { pin: "thêm vào màn hình chính"; info: "thông tin ứng dụng"; uninstall: "gỡ cài đặt"; remove: "gỡ"; edit: "chỉnh sửa"; voice: "chỉnh sửa bằng giọng nói"; share: "chia sẻ" }
+    ar { pin: "إضافة إلى الشاشة الرئيسية"; info: "معلومات التطبيق"; uninstall: "إلغاء التثبيت"; remove: "إزالة"; edit: "تعديل"; voice: "تعديل بالصوت"; share: "مشاركة" }
+    fa { pin: "افزودن به صفحه اصلی"; info: "اطلاعات برنامه"; uninstall: "حذف نصب"; remove: "برداشتن"; edit: "ویرایش"; voice: "ویرایش با صدا"; share: "هم‌رسانی" }
+  }
+  source s = android.strip
+  source drawer = android.drawer
+  state favoriteKeys = ["a:com.snapchat.android/.PunkGhostAlias","a:com.spotify.music/.MainActivity","a:com.whatsapp/.Main","a:com.instagram.android/.activity.MainTabActivity","a:com.brave.browser/com.google.android.apps.chrome.Main"] persist
+  state addingFavorite = false
+  let apps = drawer.apps ?? []
+  let favorites = take(favoriteKeys.map(key => apps.find(a => a.key == key)).filter(a => a != null), 5)
+  let available = apps.filter(a => !contains(favoriteKeys, a.key)).sortBy(a => lower(a.label))
+  // The app whose long-press menu is open, by key, and the shortcuts it offers: null while they load.
+  state menu = ""
+  state menuShortcuts = null
+
+  // An app's icon as home draws it: its silhouette or its initials on a badge when home's apps are bare, so they read on
+  // any wallpaper.
+  component Icon(a) {
+    if s.bare && (s.monochrome || !a.hasIcon) {
+      Box {
+        size: 40
+        align: center
+        radius: 20 * corners
+        background: surface
+        if a.hasIcon {
+          Image { src: a.icon; size: 30; tint: accent; label: a.label }
+        } else {
+          Text { text: a.initials; fontSize: 14; color: accent }
+        }
+      }
+    } else {
+      if a.hasIcon {
+        Image { src: a.icon; size: s.monochrome ? 34 : 40; tint: s.monochrome ? accent : null; label: a.label }
+      } else {
+        Text { text: a.initials; fontSize: 16; color: accent }
+      }
+    }
+  }
+
+  component Cell(a) {
+    Box {
+      size: 48
+      align: center
+      radius: 12 * corners
+      clip: true
+      // Paused work apps show dimmed; opening one turns work apps back on.
+      opacity: a.paused ? 0.4 : 1
+      onTap: open(a.key)
+      onLongPress: {
+        haptic()
+        menuShortcuts = null
+        menu = a.key
+        menuShortcuts = shortcuts(a.key)
+      }
+      Icon { a: a }
+      Popup {
+        visible: menu == a.key && menuShortcuts != null
+        position: above
+        onDismiss: menu = ""
+        width: 200
+        gap: 0
+        // The app's shortcuts first, as stock launchers list them: tap to open, + to put one on home.
+        for sc in menuShortcuts key sc.key {
+          Row {
+            fill: width
+            align: center
+            gap: 10
+            padding: [12, 6]
+            onTap: { menu = ""; open(sc.key) }
+            Image { src: sc.icon; size: 24; tint: s.monochrome ? accent : null; label: sc.name }
+            Text { text: sc.name; weight: 1; maxLines: 1 }
+            Text { text: "[+]"; color: accent; onTap: { menu = ""; appAction("pin", sc.key) } }
+          }
+        }
+        Spacer { visible: len(menuShortcuts) > 0; height: 1; fill: width; background: border }
+        for w in a.actions {
+          Text { text: get(str, w, w); fontSize: 15; fill: width; padding: [12, 12]; onTap: { menu = ""; appAction(w, a.key) } }
+        }
+        Text {
+          text: "Remove from favorites"
+          fontSize: 15
+          fill: width
+          padding: [12, 12]
+          onTap: {
+            menu = ""
+            favoriteKeys = favoriteKeys.filter(key => key != a.key)
+          }
+        }
+      }
+    }
+  }
+
+  component AddFavorite() {
+    Box {
+      size: 48
+      align: center
+      radius: 12 * corners
+      onTap: addingFavorite = true
+      Text { text: "+"; color: accent; fontSize: 24 }
+      Popup {
+        visible: addingFavorite
+        onDismiss: addingFavorite = false
+        position: above
+        width: 250
+        gap: 0
+        Text { text: "Add to favorites"; padding: [12, 10]; fill: width }
+        Column {
+          height: min(192, max(48, len(available) * 44))
+          fill: width
+          scroll: true
+          gap: 0
+          if len(available) == 0 {
+            Text { text: "No apps available"; padding: [12, 10]; color: muted }
+          }
+          for a in available key a.key {
+            Row {
+              fill: width
+              height: 44
+              padding: [12, 0]
+              align: center
+              gap: 10
+              onTap: {
+                if len(favorites) < 5 && !contains(favoriteKeys, a.key) {
+                  favoriteKeys = favorites.map(app => app.key) + [a.key]
+                  addingFavorite = false
+                }
+              }
+              if a.hasIcon {
+                Image { src: a.icon; size: 26; label: a.label }
+              }
+              Text { text: a.label; weight: 1; maxLines: 1 }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  if s.vertical {
+    // Beside the grid in landscape, scrolling down.
+    Column {
+      width: 56
+      fill: height
+      scroll: true
+      gap: 0
+      align: center
+      padding: [0, 4]
+      // Home's tile glass and outline, unless home's apps are bare icons.
+      background: s.bare ? transparent : alpha(background, tileOpacity)
+      frost: s.bare ? 0 : tileFrost
+      border: s.bare ? 0 : borderWidth
+      borderColor: s.border
+      radius: 16 * corners
+      for a in favorites key a.key {
+        Cell { a: a }
+      }
+      if len(favorites) < 5 { AddFavorite {} }
+    }
+  } else {
+    // Match the prompt bar’s shared corner radius in portrait.
+    Row {
+      fill: width
+      height: 56
+      justify: spaceEvenly
+      gap: 0
+      padding: [4, 0]
+      background: linear(0, 0, 0, 1, [mix(alpha(background, tileOpacity), alpha(white, 0.65), 0.18), alpha(background, tileOpacity), alpha(background, tileOpacity)])
+      frost: tileFrost
+      radius: 16 * corners
+      for a in favorites key a.key {
+        Cell { a: a }
+      }
+      if len(favorites) < 5 { AddFavorite {} }
+    }
+  }
+}

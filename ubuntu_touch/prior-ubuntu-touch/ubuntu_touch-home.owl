@@ -1,0 +1,51 @@
+face "ubuntu_touch" {
+  page: -1
+  meta { owl: 27; description: "Startscherm met een uitschuifbare verticale lijst van recente Android-apps." }
+  source recent = android.recent
+  state dockOpen = false
+  state travel = 0
+  let apps = take(recent.filter(a => a.kind == "android"), 7)
+  let lightMode = mix(background, black, 0) == mix("#F7F1F4", black, 0)
+  let dockWidth = dockOpen ? 58 : 0
+  let offsetX = clamp(dockWidth + travel, 0, 58) - 58
+  background: transparent
+
+  Box {
+    fill: true; align: start; clip: true
+    Column {
+      width: 58; fill: height; align: center; gap: 7; padding: [0, 8]
+      background: lightMode ? "#E9DAE3" : "#181619"; offset: [offsetX, 0]; animate offset: tween(170ms, "out")
+      Text { text: "▦"; font: sans; fontSize: 24; color: "#FF794C"; width: 50; align: center; padding: [0, 8]; onTap: launcher("drawer") }
+      Column {
+        weight: 1; fill: width; align: center; gap: 8; scroll: true
+        for a in apps key a.key {
+          Box {
+            size: 44; align: center; radius: 10; background: "#38252F"; onTap: open(a.key)
+            Image { src: a.icon; size: 38; label: a.name }
+          }
+        }
+      }
+      Text { text: "⚙"; font: sans; fontSize: 22; color: lightMode ? "#392B35" : "#EFE8ED"; width: 48; align: center; padding: [0, 8]; onTap: launcher("settings") }
+    }
+    Box {
+      width: 24; fill: height; align: center
+      offset: [clamp(dockWidth + travel, 0, 58), 0]
+      drag: horizontal
+      onPress: travel = 0
+      onDrag: travel = travel + dx
+      onDragEnd: {
+        if travel >= 118 {
+          dockOpen = false
+          launcher("drawer")
+        } else if travel >= 21 || vx > 450 {
+          dockOpen = true
+        } else if travel <= -15 || vx < -450 {
+          dockOpen = false
+        }
+        travel = 0
+      }
+      onTap: dockOpen = !dockOpen
+      Box { width: 3; height: 34; radius: 1; background: alpha("#FFFFFF", 0.6) }
+    }
+  }
+}

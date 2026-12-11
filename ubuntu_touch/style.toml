@@ -1,0 +1,38 @@
+# The launcher's style. The Style menu writes it too; settings left out have
+# their default, and defaults.toml next to this file lists them all.
+# Changes show on the phone within a second; errors.txt says what was ignored.
+
+version = 1
+theme = "ubuntu_touch"
+
+[home]
+app-tiles = false
+recent-apps = false
+app-animation = true
+empty-page-left = false
+empty-page-right = false
+parallax = false
+columns = 7
+single-page = true
+
+[widgets]
+gaps-in = 2
+gaps-out = 0
+opacity = 0.94
+border-width = 0
+
+[screens]
+gaps-out = 0
+border-width = 0
+
+[corners]
+scale = 0.15
+
+[status-bar]
+framed = true
+opacity = 1
+border-width = 0
+
+[gestures]
+swipe-up = "none"
+swipe-down = "ubuntu_touch-indicators.owl"

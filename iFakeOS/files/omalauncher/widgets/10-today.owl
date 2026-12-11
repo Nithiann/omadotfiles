@@ -1,0 +1,53 @@
+widget "today" {
+  page: 1
+  order: 1
+  size: 3x3
+  minSize: 2x2
+  meta { owl: 19; category: "media"; description: "Toont wat er speelt met decoratieve balken in de kleuren van je thema." }
+  fps: modes.saver ? 12 : 30
+
+  source player = android.media
+  source modes = android.modes
+  let needsAccess = player.available == false
+  let playing = player.playing == true
+
+  onTap: media("open")
+
+  Column {
+    gap: 8
+
+    Canvas {
+      fill: width
+      weight: 1
+
+      let pitch = width / 11
+      let barWidth = pitch * 0.62
+      let baseline = height * 0.91
+      let span = height * 0.82
+
+      for i in range(11) {
+        let x = (i + 0.5) * pitch - barWidth / 2
+        let level = playing ? 0.46 + 0.24 * sin(time * 6 + i * 1.7) + 0.18 * sin(time * (3 + i * 0.27) - i * 0.8) : 0
+        let barHeight = max(2, span * max(0.035, level))
+        rect(x, baseline - span, barWidth, span, radius: barWidth / 2, fill: alpha(accent, 0.12))
+        rect(x, baseline - barHeight, barWidth, barHeight, radius: min(barWidth, barHeight) / 2, fill: playing ? accent : muted)
+      }
+    }
+
+    Text {
+      text: needsAccess ? "Tik voor meldingstoegang" : player.title ?? "Geen muziek"
+      color: needsAccess ? accent : foreground
+      style: body
+      bold: true
+      maxLines: 1
+    }
+    if !needsAccess && player.title != null {
+      Text {
+        text: player.artist ?? player.app ?? ""
+        color: muted
+        style: small
+        maxLines: 1
+      }
+    }
+  }
+}

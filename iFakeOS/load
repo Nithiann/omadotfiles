@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+shopt -s nullglob
+preset=$(dirname -- "$(realpath -- "${BASH_SOURCE[0]}")")
+config="$HOME/.config"
+store=$(dirname -- "$preset")/.backups
+lock_dir="$config/omalauncher/presets"
+cd -- "$preset"
+for required in style/style.toml home/layout.toml widgets/drawer.owl widgets/controls.owl; do
+  [[ -s "files/omalauncher/$required" ]] || { printf 'Presetbestand ontbreekt: %s\n' "$required" >&2; exit 1; }
+done
+
+mkdir -p -- "$store" "$lock_dir"
+exec 9>"$lock_dir/.iFakeOS.lock"
+flock -x 9
+
+shopt -s globstar dotglob
+sources=(files/**/*)
+shopt -u dotglob
+layout=omalauncher/home/layout.toml
+files=()
+for source in "${sources[@]}"; do
+  [[ -f "$source" ]] || continue
+  relative=${source#files/}
+  [[ "$relative" == "$layout" ]] || files+=("$relative")
+done
+files+=("$layout")
+
+extra=()
+for widget in "$config/omalauncher/widgets/"*.owl; do
+  [[ -f "$widget" || -L "$widget" ]] || continue
+  relative=${widget#"$config/"}
+  [[ -f "$preset/files/$relative" ]] || extra+=("$relative")
+done
+
+backup=$(mktemp -d -- "$store/voor-iFakeOS-$(date +%Y%m%d-%H%M%S)-XXXXXX")
+for relative in "${files[@]}" "${extra[@]}"; do
+  current="$config/$relative"
+  if [[ -f "$current" || -L "$current" ]]; then
+    mkdir -p -- "$backup/${relative%/*}"
+    cp --dereference -- "$current" "$backup/$relative"
+  elif [[ -e "$current" ]]; then
+    printf 'Kan geen bestand schrijven over %s\n' "$current" >&2
+    exit 1
+  fi
+done
+printf 'Back-up van de vorige configuratie: %s\n' "$backup"
+temporary=
+trap 'if [[ -n "$temporary" ]]; then unlink -- "$temporary"; fi' EXIT
+
+for relative in "${files[@]}"; do
+  if [[ "$relative" == "$layout" ]]; then
+    for widget_relative in "${extra[@]}"; do
+      unlink -- "$config/$widget_relative"
+    done
+    sleep 1
+  fi
+  current="$config/$relative"
+  source="$preset/files/$relative"
+  parent=$(dirname -- "$current")
+  mkdir -p -- "$parent"
+  temporary=$(mktemp -- "$parent/.iFakeOS-XXXXXX")
+  if [[ "$relative" == omalauncher/style/style.toml && -f "$current" ]]; then
+    # Omalauncher schrijft theme en background als sleutels vóór de eerste tabel.
+    awk '/^[[:space:]]*\[/ { exit }
+         /^[[:space:]]*("theme"|"background"|theme|background)[[:space:]]*=/ { print }' "$current" > "$temporary"
+    cat -- "$source" >> "$temporary"
+  else
+    cat -- "$source" > "$temporary"
+  fi
+  if [[ ! -L "$current" ]] && cmp -s -- "$temporary" "$current"; then
+    unlink -- "$temporary"
+    temporary=
+    continue
+  fi
+  touch -- "$temporary"
+  mv -fT -- "$temporary" "$current"
+  temporary=
+done
+
+printf 'iFakeOS is geladen.\n'
