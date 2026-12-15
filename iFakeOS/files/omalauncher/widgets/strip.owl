@@ -2,7 +2,10 @@ strip "favorite apps" {
   meta { description: "Fixed favorite apps above the prompt bar"; version: "1.0"; license: "MIT"; category: "system"; owl: 27 }
   // The long-press menu's entries, by appAction's words, in the phone's language where it has a set.
   strings {
-    en { pin: "add to home"; info: "app info"; uninstall: "uninstall"; remove: "remove"; edit: "edit"; voice: "edit by voice"; share: "share" }
+    nl { uiRemovefromfavorites: "Uit favorieten verwijderen"; uiAddtofavorites: "Aan favorieten toevoegen"; uiNoappsavailable: "Geen apps beschikbaar" }
+    en {
+      uiRemovefromfavorites: "Remove from favorites"; uiAddtofavorites: "Add to favorites"; uiNoappsavailable: "No apps available"
+      pin: "add to home"; info: "app info"; uninstall: "uninstall"; remove: "remove"; edit: "edit"; voice: "edit by voice"; share: "share" }
     id { pin: "tambah ke layar utama"; info: "info aplikasi"; uninstall: "uninstal"; remove: "hapus"; edit: "edit"; voice: "edit dengan suara"; share: "bagikan" }
     es { pin: "agregar a inicio"; info: "info de la app"; uninstall: "desinstalar"; remove: "quitar"; edit: "editar"; voice: "editar por voz"; share: "compartir" }
     pt { pin: "adicionar à tela inicial"; info: "informações do app"; uninstall: "desinstalar"; remove: "remover"; edit: "editar"; voice: "editar por voz"; share: "compartilhar" }
@@ -32,11 +35,11 @@ strip "favorite apps" {
   // An app's icon as home draws it: its silhouette or its initials on a badge when home's apps are bare, so they read on
   // any wallpaper.
   component Icon(a) {
-    if s.bare && (s.monochrome || !a.hasIcon) {
+    if s.monochrome || (s.bare && !a.hasIcon) {
       Box {
         size: 40
         align: center
-        radius: 20 * corners
+        radius: 10.4
         background: surface
         if a.hasIcon {
           Image { src: a.icon; size: 30; tint: accent; label: a.label }
@@ -93,7 +96,7 @@ strip "favorite apps" {
           Text { text: get(str, w, w); fontSize: 15; fill: width; padding: [12, 12]; onTap: { menu = ""; appAction(w, a.key) } }
         }
         Text {
-          text: "Remove from favorites"
+          text: str.uiRemovefromfavorites
           fontSize: 15
           fill: width
           padding: [12, 12]
@@ -119,14 +122,14 @@ strip "favorite apps" {
         position: above
         width: 250
         gap: 0
-        Text { text: "Add to favorites"; padding: [12, 10]; fill: width }
+        Text { text: str.uiAddtofavorites; padding: [12, 10]; fill: width }
         Column {
           height: min(192, max(48, len(available) * 44))
           fill: width
           scroll: true
           gap: 0
           if len(available) == 0 {
-            Text { text: "No apps available"; padding: [12, 10]; color: muted }
+            Text { text: str.uiNoappsavailable; padding: [12, 10]; color: muted }
           }
           for a in available key a.key {
             Row {
@@ -173,20 +176,35 @@ strip "favorite apps" {
       if len(favorites) < 5 { AddFavorite {} }
     }
   } else {
-    // Match the prompt bar’s shared corner radius in portrait.
-    Row {
+    // Crop the lower 16 dp of the glass so it meets the prompt flush.
+    Box {
       fill: width
       height: 56
-      justify: spaceEvenly
-      gap: 0
-      padding: [4, 0]
-      background: linear(0, 0, 0, 1, [mix(alpha(background, tileOpacity), alpha(white, 0.65), 0.18), alpha(background, tileOpacity), alpha(background, tileOpacity)])
-      frost: tileFrost
-      radius: 16 * corners
-      for a in favorites key a.key {
-        Cell { a: a }
+      Column {
+        fill: width
+        height: 56
+        clip: true
+        radius: 0
+        scroll: true
+        Box {
+          fill: width
+          height: 72
+          background: linear(0, 0, 0, 0.778, [mix(alpha(background, tileOpacity), alpha(white, 0.65), 0.18), alpha(background, tileOpacity), alpha(background, tileOpacity)])
+          frost: tileFrost
+          radius: 16
+        }
       }
-      if len(favorites) < 5 { AddFavorite {} }
+      Row {
+        fill: width
+        height: 56
+        justify: spaceEvenly
+        gap: 0
+        padding: [4, 0]
+        for a in favorites key a.key {
+          Cell { a: a }
+        }
+        if len(favorites) < 5 { AddFavorite {} }
+      }
     }
   }
 }

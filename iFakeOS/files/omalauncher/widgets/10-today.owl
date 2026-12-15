@@ -1,9 +1,13 @@
 widget "today" {
+  strings {
+    en { uiTaptoallownotificationaccess: "Tap to allow notification access"; uiNothingplaying: "Nothing playing" }
+    nl { uiTaptoallownotificationaccess: "Tik voor meldingstoegang"; uiNothingplaying: "Geen muziek" }
+  }
   page: 1
   order: 1
   size: 3x3
   minSize: 2x2
-  meta { owl: 19; category: "media"; description: "Toont wat er speelt met decoratieve balken in de kleuren van je thema." }
+  meta { owl: 19; category: "media"; description: "Now playing with theme-colored bars." }
   fps: modes.saver ? 12 : 30
 
   source player = android.media
@@ -35,7 +39,7 @@ widget "today" {
     }
 
     Text {
-      text: needsAccess ? "Tik voor meldingstoegang" : player.title ?? "Geen muziek"
+      text: needsAccess ? str.uiTaptoallownotificationaccess : player.title ?? str.uiNothingplaying
       color: needsAccess ? accent : foreground
       style: body
       bold: true

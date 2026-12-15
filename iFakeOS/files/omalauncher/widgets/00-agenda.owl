@@ -1,6 +1,10 @@
-face "Agenda" {
+face "Calendar" {
+  strings {
+    en { uiCalendar: "Calendar"; uiToday: "Today"; uiEvent: "Event"; uiAllowcalendaraccess: "Allow calendar access"; uiPasteventsareavailableinyourcalendarapp: "Past events are available in your calendar app."; uiEventsbeyondtwoweekssavedon: "Events beyond two weeks · saved on "; uiLiveeventsforthenexttwoweeks: "Live events for the next two weeks."; uiThismonthisoutsidetheeventrange: "This month is outside the event range."; uiAllday: "All day"; uiOpenincalendar: "Open in calendar" }
+    nl { uiCalendar: "Agenda"; uiToday: "Vandaag"; uiEvent: "Afspraak"; uiAllowcalendaraccess: "Agendatoegang geven"; uiPasteventsareavailableinyourcalendarapp: "Afgelopen afspraken zijn beschikbaar in je agenda-app."; uiEventsbeyondtwoweekssavedon: "Afspraken verder dan twee weken vooruit · opgeslagen op "; uiLiveeventsforthenexttwoweeks: "Er zijn live afspraken voor de komende twee weken."; uiThismonthisoutsidetheeventrange: "Deze maand ligt buiten het bereik van het afsprakenoverzicht."; uiAllday: "Hele dag"; uiOpenincalendar: "Open in agenda" }
+  }
   page: 0
-  meta { owl: 21; description: "Maandrooster met afspraken uit je Android-agenda." }
+  meta { owl: 21; description: "Monthly calendar with Android events." }
 
   source today = clock every 1m
   source agenda = android.calendar
@@ -17,7 +21,7 @@ face "Agenda" {
   state afterClose = ""
 
   let daySeconds = 86400
-  let weekdays = ["ma", "di", "wo", "do", "vr", "za", "zo"]
+  let weekdays = range(7).map(i => fmtTime((4 + i) * daySeconds, "EEE", "UTC"))
   let weekdayNames = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
   let todayKey = fmtTime(today, "yyyy-MM-dd")
   let todayUtc = parseTime(todayKey, null, "UTC")
@@ -103,9 +107,9 @@ face "Agenda" {
         fill: width
         align: center
         gap: 8
-        Text { text: "Agenda"; font: sans; fontSize: 24; bold: true; weight: 1 }
+        Text { text: str.uiCalendar; font: sans; fontSize: 24; bold: true; weight: 1 }
         Button {
-          text: "Vandaag"
+          text: str.uiToday
           radius: 12
           onTap: { monthOffset = 0; expandedDay = "" }
         }
@@ -122,7 +126,7 @@ face "Agenda" {
           onTap: { monthOffset = monthOffset - 1; expandedDay = "" }
         }
         Text {
-          text: capitalize(fmtTime(monthStart, "MMMM yyyy", "UTC", "nl"))
+          text: capitalize(fmtTime(monthStart, "MMMM yyyy", "UTC"))
           font: sans
           fontSize: 20
           bold: true
@@ -148,7 +152,7 @@ face "Agenda" {
           columns: 7
           gap: gridGap
           fill: width
-          for weekday in weekdays key weekday {
+          for weekday, i in weekdays key i {
             Text { text: weekday; font: sans; fontSize: 12; color: muted; align: center; bold: true }
           }
         }
@@ -180,7 +184,7 @@ face "Agenda" {
               onTap: url("content://com.android.calendar/time/${round((dayStart + 43200) * 1000)}")
 
               Text {
-                text: fmtTime(date, "d", "UTC", "nl")
+                text: fmtTime(date, "d", "UTC")
                 font: sans
                 fontSize: 14
                 bold: inMonth
@@ -190,7 +194,7 @@ face "Agenda" {
 
               for event in take(dayEvents, shown) key event.id {
                 Text {
-                  text: event.title == "" ? "Afspraak" : event.title
+                  text: event.title == "" ? str.uiEvent : event.title
                   font: sans
                   fontSize: 11
                   maxLines: eventLines
@@ -228,21 +232,21 @@ face "Agenda" {
       }
 
       if needsAccess {
-        Button { text: "Agendatoegang geven"; radius: 12; onTap: calendar("request") }
+        Button { text: str.uiAllowcalendaraccess; radius: 12; onTap: calendar("request") }
       } else {
         if pastMonth {
-          Text { text: "Afgelopen afspraken zijn beschikbaar in je agenda-app."; font: sans; style: small; color: muted }
+          Text { text: str.uiPasteventsareavailableinyourcalendarapp; font: sans; style: small; color: muted }
         } else {
           if showSnapshot {
             Text {
-              text: savedYear.end > liveEndUtc ? "Afspraken verder dan twee weken vooruit · opgeslagen op " + fmtTime(savedYear.readAt, "d MMM yyyy", null, "nl") : "Er zijn live afspraken voor de komende twee weken."
+              text: savedYear.end > liveEndUtc ? str.uiEventsbeyondtwoweekssavedon + fmtTime(savedYear.readAt, "d MMM yyyy", null) : str.uiLiveeventsforthenexttwoweeks
               font: sans
               style: small
               color: muted
             }
           } else {
             if beyondRange {
-              Text { text: "Deze maand ligt buiten het bereik van het afsprakenoverzicht."; font: sans; style: small; color: muted }
+              Text { text: str.uiThismonthisoutsidetheeventrange; font: sans; style: small; color: muted }
             }
           }
         }
@@ -292,7 +296,7 @@ face "Agenda" {
             fill: width
             align: center
             Text {
-              text: selectedEvent == null ? capitalize(fmtTime(expandedStart, "EEEE d MMMM", null, "nl")) : (selectedEvent.title == "" ? "Afspraak" : selectedEvent.title)
+              text: selectedEvent == null ? capitalize(fmtTime(expandedStart, "EEEE d MMMM", null)) : (selectedEvent.title == "" ? str.uiEvent : selectedEvent.title)
               weight: 1
               font: sans
               fontSize: 20
@@ -302,12 +306,12 @@ face "Agenda" {
             Button { text: "×"; size: 44; radius: 12; onTap: modalClosing = true }
           }
           if selectedEvent != null {
-            let start = fmtTime(selectedEvent.start, "EEEE d MMMM", null, "nl")
+            let start = fmtTime(selectedEvent.start, "EEEE d MMMM", null)
             let endTime = selectedEvent.end - (selectedEvent.allDay ? 1 : 0)
             let sameDay = fmtTime(selectedEvent.start, "yyyy-MM-dd") == fmtTime(endTime, "yyyy-MM-dd")
-            let end = fmtTime(endTime, "EEEE d MMMM", null, "nl")
+            let end = fmtTime(endTime, "EEEE d MMMM", null)
             let date = capitalize(start) + (sameDay ? "" : " – " + end)
-            let time = selectedEvent.allDay ? "Hele dag" : fmtTime(selectedEvent.start, "HH:mm") + "–" + fmtTime(selectedEvent.end, "HH:mm")
+            let time = selectedEvent.allDay ? str.uiAllday : fmtTime(selectedEvent.start, "HH:mm") + "–" + fmtTime(selectedEvent.end, "HH:mm")
 
             Text { text: date; font: sans; bold: true }
             Text { text: time; font: sans }
@@ -318,7 +322,7 @@ face "Agenda" {
               Text { text: selectedEvent.calendar; font: sans; color: muted; maxLines: 2 }
             }
             Button {
-              text: "Open in agenda"
+              text: str.uiOpenincalendar
               radius: 12
               onTap: {
                 if !modalClosing { afterClose = "event"; modalClosing = true }
@@ -342,8 +346,8 @@ face "Agenda" {
                       selectedEventId = event.id
                     }
                   }
-                  Text { text: event.title == "" ? "Afspraak" : event.title; maxLines: 2 }
-                  Text { text: event.allDay ? "Hele dag" : fmtTime(event.start, "HH:mm"); style: small; color: muted }
+                  Text { text: event.title == "" ? str.uiEvent : event.title; maxLines: 2 }
+                  Text { text: event.allDay ? str.uiAllday : fmtTime(event.start, "HH:mm"); style: small; color: muted }
                 }
               }
             }

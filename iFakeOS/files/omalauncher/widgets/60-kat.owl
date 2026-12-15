@@ -1,4 +1,8 @@
-widget "Kat" {
+widget "Cat" {
+  strings {
+    en { uiBaby: "Baby"; uiYoungadult: "Young adult"; uiAdult: "Adult"; uiHealth: "Health" }
+    nl { uiBaby: "Baby"; uiYoungadult: "Jongvolwassen"; uiAdult: "Volwassen"; uiHealth: "Gezondheid" }
+  }
   meta { owl: 21 }
   size: 6x3
   minSize: 6x3
@@ -27,7 +31,7 @@ widget "Kat" {
   let fedToday = day != null && day == lastFeedDay
   let streak = missedDays == 0 ? feedStreak : 0
   let lifeStage = level < 10 ? 0 : level < 20 ? 1 : 2
-  let lifeStageName = ["Baby", "Jongvolwassen", "Volwassen"][lifeStage]
+  let lifeStageName = [str.uiBaby, str.uiYoungadult, str.uiAdult][lifeStage]
   let xpGoal = [9, 15, 21][lifeStage]
   let streakGoal = [3, 5, 7][lifeStage]
 
@@ -216,7 +220,7 @@ widget "Kat" {
         radius: 6
         background: alpha(background, 0.9)
         Text { text: "${lifeStageName} · ${level}"; style: small; fontSize: 11; bold: true }
-        Text { text: "Gezondheid ${health}/5"; style: small; fontSize: 10 }
+        Text { text: str.uiHealth + " ${health}/5"; style: small; fontSize: 10 }
         Row {
           gap: 3
           for i in range(5) {
