@@ -48,10 +48,10 @@ widget "ubuntu_touch" {
 
   component AppIcon(a, diameter) {
     Box {
-      size: diameter; align: center; radius: diameter * 0.23; clip: true
-      background: linear(0, 0, 1, 1, [mix(a.color ?? accent, surface, 0.55), surface])
+      size: diameter; align: center; radius: diameter * 0.26; clip: true
+      background: drawer.monochrome ? surface : linear(0, 0, 1, 1, [mix(a.color ?? accent, surface, 0.55), surface])
       if a.icon != null {
-        Image { src: a.icon; size: diameter * 0.81; label: a.name }
+        Image { src: a.icon; tint: drawer.monochrome ? accent : null; size: diameter * 0.81; label: a.name }
       } else {
         Text { text: a.initials; font: sans; color: foreground; fontSize: 17 }
       }

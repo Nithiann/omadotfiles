@@ -1,4 +1,8 @@
 panel "controls" {
+  strings {
+    en { uiAirplanemode: "Airplane mode"; uiMobiledata: "Mobile data"; uiFlashlight: "Flashlight"; uiCastscreen: "Cast screen"; uiCalculator: "Calculator"; uiClock: "Clock"; uiLocation: "Location"; uiBatterysaver: "Battery saver"; uiLaunchersettings: "Launcher settings"; uiInternetsettings: "Internet settings"; uiAudiooutput: "Audio output"; uiEnablemediaaccess: "Enable media access"; uiNothingplaying: "Nothing playing"; uiSnoozeh: "Snooze 1h"; uiDismiss: "Dismiss"; uiReply: "Reply"; uiNotifications: "Notifications"; uiClear: "Clear"; uiAllownotificationaccess: "Allow notification access"; uiNorecentnotifications: "No recent notifications"; uiCollapse: "Collapse "; uiDone: "Done"; uiAddcontrols: "Add controls"; uiConnections: "Connections"; uiSound: "Sound"; uiUtilities: "Utilities"; uiNextalarm: "Next alarm · "; uiBrightness: "Brightness"; uiNowplaying: "Now playing"; uiUnknown: "Unknown"; uiOn: "On"; uiOff: "Off"; uiPriorityonly: "Priority only"; uiAlarmsonly: "Alarms only"; uiTotalsilence: "Total silence"; uiDisplaysettings: "Display settings"; uiTurnoff: "Turn off"; uiTurnon: "Turn on"; uiSearchcontrols: "Search controls"; uiNocontrolstoadd: "No controls to add"; uiEEEEMMMMd: "EEEE, MMMM d" }
+    nl { uiAirplanemode: "Vliegtuigmodus"; uiMobiledata: "Mobiele data"; uiFlashlight: "Zaklamp"; uiCastscreen: "Scherm casten"; uiCalculator: "Rekenmachine"; uiClock: "Klok"; uiLocation: "Locatie"; uiBatterysaver: "Batterijbesparing"; uiLaunchersettings: "Launcherinstellingen"; uiInternetsettings: "Internetinstellingen"; uiAudiooutput: "Audio-uitvoer"; uiEnablemediaaccess: "Mediatoegang toestaan"; uiNothingplaying: "Geen muziek"; uiSnoozeh: "1 uur uitstellen"; uiDismiss: "Negeren"; uiReply: "Antwoorden"; uiNotifications: "Meldingen"; uiClear: "Wis"; uiAllownotificationaccess: "Meldingstoegang toestaan"; uiNorecentnotifications: "Geen recente meldingen"; uiCollapse: "Inklappen · "; uiDone: "Klaar"; uiAddcontrols: "Voeg toe"; uiConnections: "Verbindingen"; uiSound: "Geluid"; uiUtilities: "Hulpmiddelen"; uiNextalarm: "Volgende wekker · "; uiBrightness: "Helderheid"; uiNowplaying: "Speelt nu"; uiUnknown: "Onbekend"; uiOn: "Aan"; uiOff: "Uit"; uiPriorityonly: "Alleen prioriteit"; uiAlarmsonly: "Alleen wekkers"; uiTotalsilence: "Volledige stilte"; uiDisplaysettings: "Scherminstellingen"; uiTurnoff: "Uitzetten"; uiTurnon: "Aanzetten"; uiSearchcontrols: "Zoek regelaars"; uiNocontrolstoadd: "Geen regelaars beschikbaar"; uiEEEEMMMMd: "EEEE d MMMM" }
+  }
   meta { description: "Glass controls and notifications"; version: "2.0"; license: "MIT"; category: "system"; owl: 23 }
   opacity: 0.53
   source m = android.modes
@@ -61,22 +65,22 @@ panel "controls" {
   let hasMedia = (md.title ?? "") != ""
   let groups = groupBy(n.items ?? [], j => j.package + "/" + (j.profile ?? ""))
   let radios = [
-    {id:"airplane",name:"Airplane mode",symbol:"✈",on:m.airplane,tint:amber},
+    {id:"airplane",name:str.uiAirplanemode,symbol:"✈",on:m.airplane,tint:amber},
     {id:"wifi",name:"Wi-Fi",symbol:"wifi",on:m.wifi,tint:radioBlue},
     {id:"bluetooth",name:"Bluetooth",symbol:"bt",on:m.bluetooth,tint:radioBlue},
-    {id:"data",name:"Mobile data",symbol:"cell",on:sim.data,tint:radioGreen}
+    {id:"data",name:str.uiMobiledata,symbol:"cell",on:sim.data,tint:radioGreen}
   ]
   let catalog = [
-    {id:"torch",name:"Flashlight",symbol:"torch",ok:m.torch != null},
-    {id:"cast",name:"Cast screen",symbol:"cast",ok:true},
+    {id:"torch",name:str.uiFlashlight,symbol:"torch",ok:m.torch != null},
+    {id:"cast",name:str.uiCastscreen,symbol:"cast",ok:true},
     {id:"camera",name:"Camera",symbol:"camera",app:first(filter(apps ?? [],a => lower(a.name) == "camera")).key},
-    {id:"calculator",name:"Calculator",symbol:"calculator",app:first(filter(apps ?? [],a => lower(a.name) == "calculator")).key},
-    {id:"clock",name:"Clock",symbol:"◷",app:first(filter(apps ?? [],a => lower(a.name) == "clock")).key},
-    {id:"location",name:"Location",symbol:"↗",ok:m.location != null},
-    {id:"battery",name:"Battery saver",symbol:"battery",ok:bat.level != null},
-    {id:"settings",name:"Launcher settings",symbol:"⚙",ok:true},
-    {id:"internet",name:"Internet settings",symbol:"wifi",ok:true},
-    {id:"output",name:"Audio output",symbol:"speaker",ok:true}
+    {id:"calculator",name:str.uiCalculator,symbol:"calculator",app:first(filter(apps ?? [],a => (lower(a.name) == "calculator" || lower(a.name) == lower(str.uiCalculator)))).key},
+    {id:"clock",name:str.uiClock,symbol:"◷",app:first(filter(apps ?? [],a => (lower(a.name) == "clock" || lower(a.name) == lower(str.uiClock)))).key},
+    {id:"location",name:str.uiLocation,symbol:"↗",ok:m.location != null},
+    {id:"battery",name:str.uiBatterysaver,symbol:"battery",ok:bat.level != null},
+    {id:"settings",name:str.uiLaunchersettings,symbol:"⚙",ok:true},
+    {id:"internet",name:str.uiInternetsettings,symbol:"wifi",ok:true},
+    {id:"output",name:str.uiAudiooutput,symbol:"speaker",ok:true}
   ]
   let available = filter(catalog,t => t.ok || t.app != null)
   let installed = filter(map(tools,id => find(available,t => t.id == id)),t => t != null)
@@ -195,7 +199,7 @@ panel "controls" {
           Box { size:29; align:center; onTap:settings("output"); Icon { kind:"cast"; d:17; tint:quiet } }
         }
         Text { font:sans;
-          text:!md.available ? "Enable media access" : (hasMedia ? md.title : "Nothing playing")
+          text:!md.available ? str.uiEnablemediaaccess : (hasMedia ? md.title : str.uiNothingplaying)
           color:ink; fontSize:expanded ? 17 : 12; fontWeight:600; maxLines:1
           onTap: { if hasMedia || !md.available { media("open") } }
         }
@@ -332,8 +336,8 @@ panel "controls" {
         Flow {
           gap:10
           if j.clearable {
-            Text { font:sans; text:"Snooze 1h"; color:quiet; onTap:notification("snooze",j.key,3600) }
-            Text { font:sans; text:"Dismiss"; color:quiet; onTap:notification("dismiss",j.key) }
+            Text { font:sans; text:str.uiSnoozeh; color:quiet; onTap:notification("snooze",j.key,3600) }
+            Text { font:sans; text:str.uiDismiss; color:quiet; onTap:notification("dismiss",j.key) }
           }
           for a,i in j.actions ?? [] {
             Text { font:sans;
@@ -343,7 +347,7 @@ panel "controls" {
           }
         }
         if replying == j.key {
-          Input { fill:width; placeholder:"Reply"; color:ink; focus:true; clear:true; onSubmit:{ notification("reply",j.key,value); replying = "" } }
+          Input { fill:width; placeholder:str.uiReply; color:ink; focus:true; clear:true; onSubmit:{ notification("reply",j.key,value); replying = "" } }
         }
       }
     }
@@ -398,13 +402,13 @@ panel "controls" {
             if dxPanel < -wide*0.26 || (dxPanel < -18 && vx < -760) { panelIndex = 0 }
             dxPanel = 0
           }
-          Text { font:sans; text:fmtTime(now,"EEEE, MMMM d"); color:ink; fontSize:15; fontWeight:500 }
+          Text { font:sans; text:fmtTime(now,str.uiEEEEMMMMd); color:ink; fontSize:15; fontWeight:500 }
           Text { font:sans; text:fmtTime(now,"HH:mm"); color:ink; fontSize:67; fontWeight:300; letterSpacing:-4 }
         }
         Row {
           fill:width; align:center
-          Text { font:sans; text:"Notifications"; color:ink; fontSize:22; fontWeight:600; weight:1 }
-          if count(n.items ?? [],j => j.clearable) > 0 { Chip { label:"Clear"; act:"clear"; w:61 } }
+          Text { font:sans; text:str.uiNotifications; color:ink; fontSize:22; fontWeight:600; weight:1 }
+          if count(n.items ?? [],j => j.clearable) > 0 { Chip { label:str.uiClear; act:"clear"; w:61 } }
         }
         Column {
           fill:width; weight:1; scroll:true; gap:9
@@ -414,8 +418,8 @@ panel "controls" {
             if dxPanel < -wide*0.26 || (dxPanel < -18 && vx < -760) { panelIndex = 0 }
             dxPanel = 0
           }
-          if !n.available { Chip { label:"Allow notification access"; act:"access"; w:202 } }
-          else if len(keys(groups)) == 0 { Text { font:sans; text:"No recent notifications"; fill:width; align:center; color:quiet; padding:16 } }
+          if !n.available { Chip { label:str.uiAllownotificationaccess; act:"access"; w:202 } }
+          else if len(keys(groups)) == 0 { Text { font:sans; text:str.uiNorecentnotifications; fill:width; align:center; color:quiet; padding:16 } }
           for k in unique(map(n.items ?? [],j => j.package + "/" + (j.profile ?? ""))) key k {
             let items = get(groups,k,[])
             if len(items) > 1 && stack != k {
@@ -425,7 +429,7 @@ panel "controls" {
                 Notice { j:first(items); group:k; total:len(items) }
               }
             } else {
-              if len(items) > 1 { Text { font:sans; text:"Collapse "+first(items).app; color:quiet; fontSize:12; padding:5; onTap:stack = "" } }
+              if len(items) > 1 { Text { font:sans; text:str.uiCollapse+first(items).app; color:quiet; fontSize:12; padding:5; onTap:stack = "" } }
               for item,i in items key item.key { Notice { j:item; order:stack == k ? i : 0 } }
             }
           }
@@ -437,7 +441,7 @@ panel "controls" {
         width:wide; fill:height; align:center; gap:10; padding:[0,8,0,0]
         Row {
           width:board; align:center; gap:6
-          Chip { label:editing ? "Done" : "+"; act:"edit"; w:editing ? 60 : 42 }
+          Chip { label:editing ? str.uiDone : "+"; act:"edit"; w:editing ? 60 : 42 }
           Spacer { weight:1 }
           if m.wifi == true { Icon { kind:"wifi"; d:17 } }
           if sim.present { Icon { kind:"cell"; d:16 } }
@@ -445,7 +449,7 @@ panel "controls" {
             Icon { kind:"battery"; d:19; tint:bat.charging ? "#8de3ba" : ink }
             Text { font:sans; text:str(bat.level)+"%"; color:ink; fontSize:12 }
           }
-          if editing { Chip { label:"Add controls"; act:"gallery"; w:101 } }
+          if editing { Chip { label:str.uiAddcontrols; act:"gallery"; w:101 } }
           else { Chip { label:"⚙"; act:"launcher"; w:42 } }
         }
 
@@ -472,7 +476,7 @@ panel "controls" {
                     for row in chunk(filter(radios,r => r.id != "data" || sim.available),2) {
                       Row { gap:6; for r in row { Radio { r:r; d:min(49,u*0.73) } } }
                     }
-                    Text { font:sans; text:"Connections"; width:pair; align:center; color:quiet; fontSize:11; onTap:{ menuProgress = 0; menu = "radios" } }
+                    Text { font:sans; text:str.uiConnections; width:pair; align:center; color:quiet; fontSize:11; onTap:{ menuProgress = 0; menu = "radios" } }
                   }
                 }
                 Media { }
@@ -502,12 +506,12 @@ panel "controls" {
               Row { width:board; gap:gap; for t in take(drop(installed,2),4) key t.id { Shortcut { t:t } } }
             } else if page == 1 {
               Media { expanded:true }
-              Row { gap:gap; Chip { label:"Audio output"; act:"output"; w:114 }; Chip { label:"Sound"; act:"sound"; w:80 } }
+              Row { gap:gap; Chip { label:str.uiAudiooutput; act:"output"; w:114 }; Chip { label:str.uiSound; act:"sound"; w:80 } }
             } else {
-              Text { font:sans; text:"Utilities"; color:ink; fontSize:22; fontWeight:600 }
+              Text { font:sans; text:str.uiUtilities; color:ink; fontSize:22; fontWeight:600 }
               if alarm.set {
                 Text {
-                  font:sans; text:"Next alarm · "+fmtTime(alarm.time,"EEE HH:mm")
+                  font:sans; text:str.uiNextalarm+fmtTime(alarm.time,"EEE HH:mm")
                   fill:width; align:center; color:quiet; padding:6
                   onTap: { if alarm.app != null { androidApp(alarm.app) } }
                 }
@@ -554,10 +558,10 @@ panel "controls" {
           Row {
             fill:width; align:center
             Text { font:sans;
-              text:get({radios:"Connections",focus:"Focus",gallery:"Add controls",volume:"Volume",brightness:"Brightness",media:"Now playing",torch:"Flashlight"},menu,"")
+              text:get({radios:str.uiConnections,focus:"Focus",gallery:str.uiAddcontrols,volume:"Volume",brightness:str.uiBrightness,media:str.uiNowplaying,torch:str.uiFlashlight},menu,"")
               color:ink; fontSize:19; fontWeight:600; weight:1
             }
-            Chip { label:"Done"; act:"done"; w:59 }
+            Chip { label:str.uiDone; act:"done"; w:59 }
           }
           if menu == "radios" {
             for r in filter(radios,r => r.id != "data" || sim.available) {
@@ -565,12 +569,12 @@ panel "controls" {
                 fill:width; align:center
                 Radio { r:r; d:39 }
                 Text { font:sans; text:r.name; color:ink; weight:1; onTap:settings(r.id) }
-                Text { font:sans; text:r.on == null ? "Unknown" : (r.on ? "On" : "Off"); color:quiet; fontSize:12 }
+                Text { font:sans; text:r.on == null ? str.uiUnknown : (r.on ? str.uiOn : str.uiOff); color:quiet; fontSize:12 }
               }
             }
-            Chip { label:"Internet settings"; act:"internet"; w:141 }
+            Chip { label:str.uiInternetsettings; act:"internet"; w:141 }
           } else if menu == "focus" {
-            for mode in [{id:"all",name:"Off"},{id:"priority",name:"Priority only"},{id:"alarms",name:"Alarms only"},{id:"none",name:"Total silence"}] {
+            for mode in [{id:"all",name:str.uiOff},{id:"priority",name:str.uiPriorityonly},{id:"alarms",name:str.uiAlarmsonly},{id:"none",name:str.uiTotalsilence}] {
               Row {
                 fill:width; padding:8; align:center
                 onTap: { haptic(); dnd(mode.id); menu = "" }
@@ -580,24 +584,24 @@ panel "controls" {
             }
           } else if menu == "volume" {
             Slider { value:v.muted ? 0 : v.level; step:100/(v.steps ?? 15); live:true; color:ink; track:edge; onChange:volume(value) }
-            Chip { label:"Audio output"; act:"output"; w:115 }
+            Chip { label:str.uiAudiooutput; act:"output"; w:115 }
           } else if menu == "brightness" {
             Text { font:sans; text:str(m.brightness ?? 0)+"%"; color:ink }
-            Chip { label:"Display settings"; act:"display"; w:139 }
+            Chip { label:str.uiDisplaysettings; act:"display"; w:139 }
           } else if menu == "torch" {
             if m.torchLevel != null {
               Slider { value:m.torchLevel; min:5; max:100; step:5; live:true; color:ink; track:edge; onChange:torch(value) }
             } else {
-              Text { font:sans; text:m.torch ? "Turn off" : "Turn on"; color:ink; onTap:torch("toggle") }
+              Text { font:sans; text:m.torch ? str.uiTurnoff : str.uiTurnon; color:ink; onTap:torch("toggle") }
             }
           } else if menu == "media" {
             Media { expanded:true }
           } else if menu == "gallery" {
-            Input { fill:width; placeholder:"Search controls"; color:ink; onChange:search = value }
+            Input { fill:width; placeholder:str.uiSearchcontrols; color:ink; onChange:search = value }
             Column {
               fill:width; height:218; scroll:true; gap:2
               let matches = filter(rank(available,search),t => !contains(tools,t.id))
-              if len(matches) == 0 { Text { font:sans; text:"No controls to add"; color:quiet; padding:10 } }
+              if len(matches) == 0 { Text { font:sans; text:str.uiNocontrolstoadd; color:quiet; padding:10 } }
               for t in matches key t.id {
                 Row {
                   fill:width; align:center; padding:8

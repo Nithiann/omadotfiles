@@ -10,7 +10,10 @@ panel "app drawer" {
   // What the drawer says, in the phone's language where it has a set, and in English where it doesn't. The action
   // words (pin, info, ...) are appAction's, so a long-press menu names each with get(str, word).
   strings {
+    nl { askAgent: (bin, text) => "Vraag ${bin}: ${text}"; socialGroup: "Sociaal"; gamesGroup: "Spellen"; toolsGroup: "Hulpmiddelen"; financeGroup: "Financiën"; travelGroup: "Reizen"; healthGroup: "Gezondheid"; shoppingGroup: "Winkelen & eten"; otherGroup: "Overig"; personal: "persoonlijk"; work: "werk"; apps: "apps"; linux: "linux"; shortcuts: "snelkoppelingen"; android: "android"; workApps: "werkapps"; workPaused: "werkapps gepauzeerd"; linuxApps: "Linux-apps"; appStore: "appwinkel"; pin: "op startscherm zetten"; info: "app-info"; uninstall: "verwijderen"; remove: "weghalen"; edit: "bewerken"; voice: "spraakbewerking"; share: "delen"; settings: "instellingen"; turnOn: "inschakelen"; pause: "pauzeren"; installing: "installeren…"; installLinux: "Linux installeren"; open: "openen"; ask: "vragen"; askInstallLinux: "vraag een agent · Linux installeren"; askInstallAgent: "vraag een agent · installeren"; uiSearchapps: "Zoek apps"; uiNoappsfound: "Geen apps gevonden"; uiAutomaticgrouping: "Automatische indeling"; uiChangegroup: "Groep wijzigen"; uiClose: "Sluiten"; uiNoappsinthisgroup: "Geen apps in deze groep" }
     en {
+      socialGroup: "Social"; gamesGroup: "Games"; toolsGroup: "Tools"; financeGroup: "Finance"; travelGroup: "Travel"; healthGroup: "Health"; shoppingGroup: "Shopping & food"; otherGroup: "Other"; uiSearchapps: "Search apps"; uiNoappsfound: "No apps found"; uiAutomaticgrouping: "Automatic grouping"; uiChangegroup: "Change group"; uiClose: "Close"; uiNoappsinthisgroup: "No apps in this group"
+     
       personal: "personal"; work: "work"; apps: "apps"; linux: "linux"; shortcuts: "shortcuts"; android: "android"
       workApps: "work apps"; workPaused: "work apps paused"; linuxApps: "linux apps"; appStore: "app store"
       pin: "add to home"; info: "app info"; uninstall: "uninstall"; remove: "remove"; edit: "edit"; voice: "edit by voice"; share: "share"
@@ -152,7 +155,13 @@ panel "app drawer" {
 
   // As the launcher's drawer fits them: a column for every 76 dp.
   let cols = max(1, floor(((screenWidth ?? 400) - 24) / 76))
-  let typed = trim(query)
+  state appSearch = ""
+  state searchActive = false
+  state searchFade = 0
+  let searchEase = searchFade * searchFade * (3 - 2 * searchFade)
+  let fromTop = trim(appSearch) != "" && trim(query) == ""
+  let typed = fromTop ? trim(appSearch) : trim(query)
+  on query { if query != "" { appSearch = ""; searchActive = false } }
   let searching = typed != ""
   let mine = d.apps.filter(a => (tab == "work") == (a.profile == "work"))
   // Android drawer keys start with "a:" and then the package/component.
@@ -205,7 +214,7 @@ panel "app drawer" {
       e.app.kind == "shortcut" ? "shortcuts" :
       startsWith(e.pkg, "com.google.") || e.pkg == "com.android.chrome" || e.pkg == "com.android.vending"
         ? "Google" : (androidGroups.find(g => contains(g.packages, e.pkg)).title ?? "Overig")))
-  let groupOptions = groupIds.map(id => {id: id, title: get({linux: "Linux", apps: str.apps, shortcuts: str.shortcuts}, id, id)})
+  let groupOptions = groupIds.map((id, i) => {id: id, title: ["Google", str.socialGroup, str.gamesGroup, str.toolsGroup, "Linux", "Media", str.financeGroup, str.travelGroup, str.healthGroup, str.shoppingGroup, str.otherGroup, str.apps, str.shortcuts][i]})
   let categoryPanels = groupOptions.map(g => {
     id: g.id, title: g.title, linux: g.id == "linux",
     apps: flatten([g.id == "apps" && len(d.apps) > 0 ? [{store: true}] : [], get(groupedApps, g.id, []).map(e => e.app)])
@@ -239,9 +248,12 @@ panel "app drawer" {
   let glassTint = mix(background, surface, 0.35)
   let groupEase = groupProgress * groupProgress * (3 - 2 * groupProgress)
   every frame {
+    searchFade = searchActive ? min(1, searchFade + dt / 0.16) : max(0, searchFade - dt / 0.20)
     // The launcher keeps this panel in memory but pauses its frame clock when the drawer closes.
     // Use time rather than dt, which is capped and cannot report the pause.
     if lastDrawerFrame != null && (time < lastDrawerFrame || time - lastDrawerFrame > 0.15) {
+      searchActive = false
+      searchFade = 0
       activeGroup = ""
       closingGroup = false
       groupProgress = 1
@@ -263,7 +275,7 @@ panel "app drawer" {
     }
     lastDrawerFrame = time
   }
-  fps: closingGroup || groupProgress < 1 ? 60 : 30
+  fps: searchFade != (searchActive ? 1 : 0) || closingGroup || groupProgress < 1 ? 60 : 30
   // Every profile's apps match while typing, best first; the list runs up from the bar, so the best sits right above it.
   let hits = searching ? rank(d.apps, typed) : []
   let hitRows = chunk(hits, cols).map((cells, r) => {key: "q:" + r, start: r * cols, cells: cells})
@@ -284,10 +296,10 @@ panel "app drawer" {
 
   opacity: 0
   keyboard: false
-  enter: searching ? (chosen >= 0 ? "▸ " + str.open : "⏎ " + str.ask) : ""
+  enter: searching && !fromTop ? (chosen >= 0 ? "▸ " + str.open : "⏎ " + str.ask) : ""
   // An empty bar's Enter does nothing, as on home.
   onSubmit: {
-    if searching {
+    if searching && !fromTop {
       if chosen >= 0 {
         open(hits[chosen].key)
       } else if !linux {
@@ -306,7 +318,7 @@ panel "app drawer" {
       Box {
         size: iconSize
         align: center
-        radius: (iconSize / 2) * corners
+        radius: iconSize * 0.26
         background: a.hasIcon && !d.monochrome ? transparent : surface
         if a.hasIcon {
           Image { src: a.icon; size: d.monochrome ? iconSize * 36 / 52 : iconSize; tint: d.monochrome ? accent : null; label: a.label }
@@ -358,7 +370,7 @@ panel "app drawer" {
       }
       if get(appGroups, a.key) != null {
         Text {
-          text: "Automatische indeling"
+          text: str.uiAutomaticgrouping
           fontSize: 14
           padding: [12, 10]
           fill: width
@@ -388,7 +400,7 @@ panel "app drawer" {
       }
       if a.profile != "work" {
         Text {
-          text: "Change group"
+          text: str.uiChangegroup
           fontSize: 15
           fill: width
           padding: [12, 12]
@@ -619,7 +631,25 @@ panel "app drawer" {
         for t in d.work != null && !searching ? ["personal", "work"] : [] {
           Text { text: get(str, t); color: tab == t ? accent : muted; background: tab == t ? surface : transparent; radius: 18 * corners; padding: [14, 10]; onTap: tab = t }
         }
-        Spacer { weight: 1 }
+        Spacer { visible: d.work == null || searching; width: 54 }
+        Row {
+          weight: 1; height: 44; radius: 22; background: alpha(foreground, 0.13 + 0.05 * searchEase); frost: 24
+          align: center; padding: [18, 0]; gap: 6
+          border: 2
+          borderColor: alpha(accent, searchEase)
+          onPress: searchActive = true
+          onTap: searchActive = true
+          ripple: false
+          Input {
+            underline: false
+            focus: searchActive
+            weight: 1; text: appSearch; placeholder: str.uiSearchapps; color: foreground; fontSize: 16
+            onChange: { appSearch = value; searchActive = true }
+            onSubmit: { if fromTop && len(hits) > 0 { open(hits[0].key) } }
+          }
+          Text { visible: appSearch != ""; text: "×"; fontSize: 22; padding: 6; color: foreground; onTap: appSearch = "" }
+        }
+        Spacer { width: 10 }
         Box {
           size: 44
           radius: 16
@@ -638,6 +668,7 @@ panel "app drawer" {
         fill: width
         align: center
         onPress: {
+          searchActive = false
           if tab != "work" && !modalOpen { groupPress = [x, y] }
         }
         onRelease: groupPress = null
@@ -694,14 +725,14 @@ panel "app drawer" {
               padding: [8, 2]
               Text { text: selectedGroup.title; style: title; weight: 1 }
               Text {
-                text: "Close"
+                text: str.uiClose
                 color: accent
                 padding: [8, 10]
                 onTap: closingGroup = true
               }
             }
             if len(rows) == 0 {
-              Text { text: "No apps in this group"; color: muted; padding: 8 }
+              Text { text: str.uiNoappsinthisgroup; color: muted; padding: 8 }
             } else {
               AppRows { }
             }
@@ -712,10 +743,12 @@ panel "app drawer" {
         visible: searching
         padding: [12, 0]
         lazy: true
-        reverse: true
+        reverse: !fromTop
+        onPress: searchActive = false
         weight: 1
         fill: width
         gap: 0
+        Text { visible: fromTop && len(hits) == 0; text: str.uiNoappsfound; padding: 16; color: foreground }
         for row in hitRows key row.key {
           Row {
             fill: width
@@ -727,7 +760,7 @@ panel "app drawer" {
       }
       // The one line above the bar that sends what's typed to the agent; outlined when that's what Enter does.
       Row {
-        visible: searching
+        visible: searching && !fromTop
         fill: width
         gap: 4
         padding: [24, 10]

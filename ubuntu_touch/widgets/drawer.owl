@@ -38,7 +38,9 @@ panel "Zoeken en chatten" {
             background: chosen == len(hits) - 1 - i ? alpha(accent, 0.22) : transparent
             onTap: open(a.key)
             if a.icon != null {
-              Image { src: a.icon; size: 26; label: a.name }
+              Box { size: 26; radius: 6.76; align: center; background: drawer.monochrome ? background : transparent
+                Image { src: a.icon; tint: drawer.monochrome ? accent : null; size: drawer.monochrome ? 20 : 26; label: a.name }
+              }
             }
             Text { text: a.name; weight: 1; maxLines: 1 }
           }
