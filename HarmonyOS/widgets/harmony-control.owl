@@ -1,27 +1,44 @@
 panel "HarmonyOS · Controls" {
   meta { owl: 32 }
   strings {
-    en { controls: "Controls"; alerts: "Notifications"; saver: "Power saver"; castScreen: "Cast"; darkMode: "Dark mode"; noneLeft: "No notifications"; gps: "Location"; silent: "Mute"; access: "Allow notification access  ›"; player: "Music"; quiet: "Do not disturb"; flight: "Airplane"; wifiLabel: "Wi-Fi"; lamp: "Flashlight" }
-    nl { controls: "Bediening"; alerts: "Meldingen"; saver: "Besparen"; castScreen: "Casten"; darkMode: "Donker"; noneLeft: "Geen meldingen"; gps: "Locatie"; silent: "Media uit"; access: "Meldingstoegang instellen  ›"; player: "Muziek"; quiet: "Niet storen"; flight: "Vliegtuig"; wifiLabel: "Wifi"; lamp: "Zaklamp" }
+    en { volumeTitle: "Volume"; ringtone: "Ringtone"; alarmName: "Alarm"; audioPrefs: "Sound settings"; quietWarning: "Do not disturb is on"; controls: "Controls"; alerts: "Notifications"; saver: "Power saver"; castScreen: "Cast"; darkMode: "Dark mode"; noneLeft: "No notifications"; gps: "Location"; silent: "Mute"; access: "Allow notification access  ›"; player: "Music"; quiet: "Do not disturb"; flight: "Airplane"; wifiLabel: "Wi-Fi"; lamp: "Flashlight" }
+    nl { volumeTitle: "Volume"; ringtone: "Beltoon"; alarmName: "Wekker"; audioPrefs: "Geluidsinstellingen"; quietWarning: "Niet storen staat aan"; controls: "Bediening"; alerts: "Meldingen"; saver: "Besparen"; castScreen: "Casten"; darkMode: "Donker"; noneLeft: "Geen meldingen"; gps: "Locatie"; silent: "Media uit"; access: "Meldingstoegang instellen  ›"; player: "Muziek"; quiet: "Niet storen"; flight: "Vliegtuig"; wifiLabel: "Wifi"; lamp: "Zaklamp" }
   }
   source m = android.modes
   source n = android.notifications
   source v = android.volume
   source music = android.media
   source now = clock every 1m
-  state notices = false
+  // Page 0 is Notifications, page 1 is Controls.
+  state page = 1
+  state position = 1
+  state settleFrom = 1
+  state elapsed = 1
+  state draggingPage = false
   state pressed = ""
   state dragKey = ""
   state slide = 0
-  state shift = 0
+  let stride = max(1,screenWidth-18)
   state fade = 1
   state vanish = ""
   state volumeDrag = -1
+  state mixerOpen = false
+  state reveal = 0
+  state activeStream = ""
+  state dragLevel = 0
+  let mixerMoving = mixerOpen ? reveal < 1 : reveal > 0
+  let lift = reveal*reveal*(3-2*reveal)
+  let speakerX = 6+18+12
+  let speakerY = 14+46+16+48+16+64+14+74+14+31
+  let sheetWidth = min(414,screenWidth-36)
+  let trackWidth = sheetWidth-44
   let ink = foreground
   let wide = screenWidth-36
   let half = (wide-12)/2
   let glass = linear(0,0,0.85,1,[alpha(mix(surface,accent,0.39),0.72),alpha(surface,0.56),alpha(mix(background,accent,0.22),0.65),alpha(mix(surface,foreground,0.28),0.62)])
   let rim = alpha(mix(foreground,accent,0.5),0.48)
+  let mixerGlass = linear(0,0,0.85,1,[alpha(mix(foreground,accent,0.56),0.41),alpha(mix(surface,accent,0.38),0.69),alpha(surface,0.52),alpha(mix(background,accent,0.24),0.61),alpha(mix(surface,foreground,0.41),0.65)])
+  let mixerRim = alpha(mix(foreground,accent,0.38),0.62)
   let buttons = [
     {id:"torch",icon:"torch",title:str.lamp,active:m.torch},
     {id:"mute",icon:"mute",title:str.silent,active:v.muted},
@@ -34,8 +51,14 @@ panel "HarmonyOS · Controls" {
   ]
   opacity: 0.73
   keyboard: false
-  fps: fade < 1 ? 60 : 1
+  fps: mixerMoving || fade < 1 || (!draggingPage && elapsed < 1) ? 60 : 1
   every frame {
+    if mixerMoving { reveal = clamp(reveal+min(dt,0.04)*(mixerOpen ? 3.6 : -4.5),0,1) }
+    if !draggingPage && elapsed < 1 {
+      let duration = 0.16 + 0.14*abs(page-settleFrom)
+      elapsed = min(1,elapsed+min(dt,0.04)/duration)
+      position = elapsed >= 1 ? page : page+(settleFrom-page)*pow(1-elapsed,3)
+    }
     if fade < 1 {
       fade = min(1,fade+dt*3.6)
       if fade >= 1 { notification("dismiss",vanish); vanish = "" }
@@ -72,6 +95,16 @@ panel "HarmonyOS · Controls" {
           line(15*s,9*s,21*s,15*s,stroke:tint, width:1.6*s, cap:round)
           line(21*s,9*s,15*s,15*s,stroke:tint, width:1.6*s, cap:round)
         }
+      } else if kind == "ring" {
+        path([[4*s,3*s],[8*s,3*s],[10*s,8*s],[7*s,10*s],[9*s,13*s],[14*s,17*s],[16*s,14*s],[21*s,16*s],[21*s,20*s],[18*s,21*s],[12*s,19*s],[6*s,14*s],[3*s,8*s],[3*s,5*s]],closed:true,stroke:tint,width:1.75*s,cap:round)
+      } else if kind == "notification" {
+        path([[4*s,17*s],[6*s,14*s],[6*s,9*s],[7*s,6*s],[10*s,4*s],[14*s,4*s],[17*s,6*s],[18*s,9*s],[18*s,14*s],[20*s,17*s]],closed:true,stroke:tint,width:1.7*s,cap:round)
+        arc(12*s,18*s,2.6*s,104,152,stroke:tint,width:1.8*s,cap:round)
+      } else if kind == "alarm" {
+        circle(12*s,13*s,8*s,stroke:tint,width:1.7*s)
+        path([[12*s,8*s],[12*s,13*s],[15*s,15*s]],stroke:tint,width:1.7*s,cap:round)
+        line(3*s,6*s,7*s,2*s,stroke:tint,width:2*s,cap:round)
+        line(17*s,2*s,21*s,6*s,stroke:tint,width:2*s,cap:round)
       } else if kind == "battery" {
         rect(2*s,7*s,18*s,10*s,radius:2*s,stroke:tint, width:1.5*s, cap:round)
         rect(5*s,10*s,12*s,4*s,radius:s,fill:tint)
@@ -113,14 +146,15 @@ panel "HarmonyOS · Controls" {
     let val = audio ? (volumeDrag >= 0 ? volumeDrag : v.level) : m.brightness
     Box { width: half; height: 62; radius: 31; frost: 22; background: glass; border: 0.9; borderColor: rim; clip: true; align: start
       drag: horizontal
-      onTap: { if audio { volume(round(clamp(x/half*100,0,100))) } else { settings("display") } }
-      onDrag: { if audio { volumeDrag = round(clamp(x/half*100,0,100)); volume(volumeDrag) } }
+      onTap: { if audio { volumeDrag = -1; activeStream = ""; mixerOpen = true } else { settings("display") } }
+      onDrag: { if audio { volumeDrag = round(clamp(x/half*100,0,100)); volume(volumeDrag,"media") } }
       onDragEnd: volumeDrag = -1
       onLongPress: settings(audio ? "volume" : "display")
       scale: audio && volumeDrag >= 0 ? 1.04 : 1; animate scale: spring()
       Canvas { fill: true
         let pos = width*(val ?? 0)/100
         rect(0,0,pos,height,fill:linear(0,0,width,height,[alpha(accent,0.89),alpha(accent,0.68)]))
+        if audio { for i in range(3) { circle(width-20, height/2+(i-1)*6,1.55,fill:val>91 ? background : ink) } }
         if audio && volumeDrag >= 0 { circle(pos,height/2,44,fill:radial(pos,height/2,44,[alpha(accent,0.75),transparent])) }
       }
       Row { padding: [18,0]; align: center
@@ -128,27 +162,82 @@ panel "HarmonyOS · Controls" {
       }
     }
   }
+  component Channel(streamId,title,reading) {
+    let tracking = activeStream == streamId
+    let amount = tracking ? dragLevel : (reading.level ?? 0)
+    Column { fill: width; gap: 6
+      Row { fill: width; align: center; gap: 9
+        Icon { kind: streamId == "media" ? (reading.muted ? "mute" : "speaker") : streamId; d: 21; tint: accent }
+        Text { text: title; font: sans; fontSize: 15; fontWeight: 500; color: ink; weight: 1; maxLines: 1 }
+        Text { text: str(round(amount))+"%"; font: sans; fontSize: 14; color: tracking ? accent : alpha(ink,0.84) }
+      }
+      Box { width: trackWidth; height: 44; radius: 22; clip: true
+        frost: 26; background: mixerGlass; border: 1; borderColor: tracking ? accent : mixerRim
+        scale: tracking ? 1.025 : 1; animate scale: spring(0.7,420)
+        drag: horizontal
+        onTap: volume(round(100*clamp((x-19)/(trackWidth-38),0,1)),streamId)
+        onDrag: {
+          let nextLevel = round(100*clamp((x-19)/(trackWidth-38),0,1))
+          if activeStream != streamId || dragLevel != nextLevel {
+            activeStream = streamId
+            dragLevel = nextLevel
+            volume(nextLevel,streamId)
+          }
+        }
+        onDragEnd: activeStream = ""
+        Canvas { fill: true
+          let mark = 19+(width-38)*amount/100
+          rect(0,0,mark+16,height,radius:22,fill:linear(0,0,width,height,[alpha(accent,0.89),alpha(accent,0.68)]))
+          if tracking { circle(mark,22,43,fill:radial(mark,22,43,[alpha(ink,0.32),transparent])) }
+          circle(mark,22,15,fill:radial(mark-5,15,24,[ink,alpha(ink,0.68)]))
+          rect(mark-1.6,15,3.2,14,radius:1.6,fill:alpha(background,0.63))
+        }
+      }
+    }
+  }
+  Box { fill: true; align: center
   Column { fill: true; padding: [18,14]; gap: 16
+    opacity: 1-0.91*lift
     drag: horizontal
-    onDrag: shift = shift+dx
-    onDragEnd: { if abs(shift)>36 { notices = shift>0 }; shift = 0 }
+    onDrag: {
+      draggingPage = true
+      position = clamp(position-dx/stride,0,1)
+    }
+    onDragEnd: {
+      if draggingPage {
+        let projected = position-clamp(vx*0.15/stride,-0.5,0.5)
+        page = projected >= 0.5 ? 1 : 0
+        settleFrom = position
+        elapsed = position == page ? 1 : 0
+        draggingPage = false
+      }
+    }
     Row { fill: width; align: center
       Text { text: fmtTime(now,"HH:mm"); font: sans; fontSize: 28; color: ink }
       Spacer { weight: 1 }
       Text { text: fmtTime(now,"EEE d MMM"); font: sans; color: ink }
       Text { text: "⚙"; fontSize: 23; color: ink; padding: 6; onTap: launcher("settings") }
     }
-    Row { fill: width; radius: 28; background: alpha(foreground,0.12); padding: 4; gap: 0
-      for i in range(2) {
-        Text { weight: 1; text: i == 0 ? str.alerts : str.controls; font: sans; fontSize: 15; color: ink; align: center; padding: [0,10]; radius: 24
-          background: notices == (i==0) ? alpha(accent,0.28) : transparent
-          animate background: tween(220ms,"ease")
-          onTap: notices = i==0
+    Box { fill: width; height: 48; radius: 24; background: alpha(foreground,0.12); padding: 4; clip: true
+      Box { width: (wide-8)/2; height: 40; radius: 20; background: alpha(accent,0.28)
+        offset: [position*(wide-8)/2,0]
+      }
+      Row { fill: true; gap: 0; align: center
+        for i in range(2) {
+          Text { weight: 1; text: i == 0 ? str.alerts : str.controls; font: sans; fontSize: 15; color: ink; align: center; padding: [0,10]; radius: 20
+            onTap: {
+              settleFrom = position
+              page = i
+              draggingPage = false
+              elapsed = position == i ? 1 : 0
+            }
+          }
         }
       }
     }
-    if !notices {
-      Column { weight: 1; fill: width; scroll: true; gap: 14
+    Box { weight: 1; fill: width; clip: true
+      Column { fill: true; scroll: true; gap: 14
+        offset: [(1-position)*stride,0]
         Row { fill: width; gap: 12
           Capsule { symbol: "wifi"; title: str.wifiLabel; action: "wifi"; active: m.wifi }
           Capsule { symbol: "bt"; title: "Bluetooth"; action: "bluetooth"; active: m.bluetooth }
@@ -191,8 +280,8 @@ panel "HarmonyOS · Controls" {
           }
         }
       }
-    } else {
-      Column { fill: width; weight: 1; lazy: true; gap: 10
+      Column { fill: true; lazy: true; gap: 10
+        offset: [-position*stride,0]
         if !n.available {
           Text { text: str.access; font: sans; color: ink; padding: 16; radius: 20; background: glass; onTap: notification("open","") }
         } else if len(n.items)==0 { Text { text: str.noneLeft; color: ink; font: sans; padding: 16 } }
@@ -222,6 +311,37 @@ panel "HarmonyOS · Controls" {
               }
             }
           }
+        }
+      }
+    }
+  }
+    if mixerOpen || reveal > 0 {
+      Box { fill: true; align: center
+        Box { fill: true; background: alpha(background,0.48*lift); ripple: false
+          onTap: { mixerOpen = false; activeStream = "" }
+          onDrag: { }
+        }
+        Column {
+          width: sheetWidth; height: min(screenHeight-28,m.dnd ? 540 : 504)
+          padding: [22,20]; gap: 15; scroll: true; radius: 34; clip: true
+          opacity: min(1,lift*4)
+          offset: [speakerX*(1-lift),(speakerY-screenHeight/2)*(1-lift)]
+          scale: 0.055+0.945*lift
+          frost: 34; border: 1.15; borderColor: mixerRim
+          background: mixerGlass
+          Row { align: center; fill: width; gap: 8
+            Text { text: str.volumeTitle; font: sans; fontWeight: 600; fontSize: 24; color: ink; weight: 1 }
+            Box { size: 38; radius: 19; align: center; background: glass; border: 0.8; borderColor: mixerRim
+              onTap: { mixerOpen = false; activeStream = "" }
+              Text { fill: width; align: center; text: "×"; color: ink; font: sans; fontSize: 23 }
+            }
+          }
+          if m.dnd { Text { text: str.quietWarning; font: sans; fontSize: 13; color: accent } }
+          Channel { streamId: "media"; title: "Media"; reading: v }
+          Channel { streamId: "ring"; title: str.ringtone; reading: v.ring }
+          Channel { streamId: "notification"; title: str.alerts; reading: v.notification }
+          Channel { streamId: "alarm"; title: str.alarmName; reading: v.alarm }
+          Text { text: str.audioPrefs; font: sans; fontSize: 15; color: accent; fill: width; align: center; padding: [0,12]; radius: 23; background: glass; border: 0.8; borderColor: mixerRim; onTap: settings("sound") }
         }
       }
     }
