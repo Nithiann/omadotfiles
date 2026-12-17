@@ -1,0 +1,61 @@
+panel "HarmonyOS · Apps" {
+  meta { owl: 32 }
+  strings {
+    en { allApps: "All apps"; results: "Search results"; prefs: "Settings"; empty: "No apps found"; addHome: "Add to Home (page 2)"; details: "App info" }
+    nl { allApps: "Alle apps"; results: "Zoekresultaten"; prefs: "Instellingen"; empty: "Geen apps gevonden"; addHome: "Zet op pagina 2"; details: "App-info" }
+  }
+  source d = android.drawer
+  let shown = trim(query) == "" ? d.apps : rank(d.apps,query)
+  state menuKey = ""
+  state pressed = ""
+  keyboard: false
+  opacity: 0.97
+  onSubmit: { if len(shown)>0 { open(shown[0].key) } }
+  Column { fill: true; padding: [14,12]; gap: 18
+    Row { fill: width; align: center
+      Text { text: query == "" ? str.allApps : str.results; font: sans; fontSize: 24; color: foreground; fontWeight: 600 }
+      Spacer { weight: 1 }
+      Text { text: str.prefs; padding: [13,8]; font: sans; color: foreground; radius: 24; background: alpha(accent,0.2); onTap: launcher("settings") }
+    }
+    if len(shown)==0 { Text { text: str.empty; font: sans; color: foreground } }
+    Grid { columns: 4; gap: 10; weight: 1; lazy: true
+      for a in shown key a.key {
+        Column { align: center; gap: 6; padding: [0,5]; radius: 18
+          onTap: open(a.key)
+          onLongPress: menuKey = a.key
+          Popup {
+            visible: menuKey == a.key
+            onDismiss: menuKey = ""
+            position: above
+            width: 215; gap: 0; radius: 20; background: surface; border: 1; borderColor: alpha(accent,0.42)
+            Text { text: a.name; color: foreground; font: sans; fontSize: 13; maxLines: 1; padding: [14,10] }
+            Text {
+              visible: contains(a.actions,"pin")
+              text: str.addHome; font: sans; fontSize: 15; color: accent; fill: width; padding: [14,13]
+              onTap: {
+                menuKey = ""
+                appAction("pin",a.key)
+              }
+            }
+            if contains(a.actions,"info") {
+              Text { text: str.details; font: sans; fontSize: 14; color: foreground; fill: width; padding: [14,13]
+                onTap: { menuKey = ""; appAction("info",a.key) }
+              }
+            }
+          }
+          onPress: pressed = a.key
+          onRelease: pressed = ""
+          scale: pressed == a.key ? 0.9 : 1
+          animate scale: spring(0.6,420)
+          Box { size: 52; align: topEnd
+            if a.hasIcon { Image { src: a.icon; size: 52; label: a.name; radius: 13; clip: true } }
+            else { Box { size: 52; radius: 14; align: center; background: accent; Text { text: a.initials; font: sans; color: background } } }
+            if a.dot { Box { size: 9; radius: 5; background: red } }
+          }
+          Text { fill: width; align: center; text: a.name; fontSize: 12; font: sans; maxLines: 1; color: foreground }
+        }
+      }
+    }
+  }
+}
+

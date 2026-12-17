@@ -1,0 +1,188 @@
+strip "HarmonyOS · Favorites" {
+  meta { description: "Fixed favorite apps above the prompt bar"; version: "1.0"; license: "MIT"; category: "system"; owl: 27 }
+  // The long-press menu's entries, by appAction's words, in the phone's language where it has a set.
+  strings {
+    en { addFav: "Add to favorites"; removeFav: "Remove from favorites"; emptyList: "No apps available"; pin: "add to home"; info: "app info"; uninstall: "uninstall"; remove: "remove"; edit: "edit"; voice: "edit by voice"; share: "share" }
+    nl { addFav: "Toevoegen aan favorieten"; removeFav: "Uit favorieten verwijderen"; emptyList: "Geen apps beschikbaar"; pin: "Op startscherm zetten"; info: "App-info"; uninstall: "Verwijderen"; remove: "Weghalen"; edit: "Bewerken"; voice: "Met stem bewerken"; share: "Delen" }
+    id { addFav: "Tambahkan ke favorit"; removeFav: "Hapus dari favorit"; emptyList: "Tidak ada aplikasi"; pin: "tambah ke layar utama"; info: "info aplikasi"; uninstall: "uninstal"; remove: "hapus"; edit: "edit"; voice: "edit dengan suara"; share: "bagikan" }
+    es { addFav: "Añadir a favoritos"; removeFav: "Quitar de favoritos"; emptyList: "No hay aplicaciones"; pin: "agregar a inicio"; info: "info de la app"; uninstall: "desinstalar"; remove: "quitar"; edit: "editar"; voice: "editar por voz"; share: "compartir" }
+    pt { addFav: "Adicionar aos favoritos"; removeFav: "Remover dos favoritos"; emptyList: "Nenhum aplicativo disponível"; pin: "adicionar à tela inicial"; info: "informações do app"; uninstall: "desinstalar"; remove: "remover"; edit: "editar"; voice: "editar por voz"; share: "compartilhar" }
+    de { addFav: "Zu Favoriten hinzufügen"; removeFav: "Aus Favoriten entfernen"; emptyList: "Keine Apps verfügbar"; pin: "zum startbildschirm hinzufügen"; info: "app-info"; uninstall: "deinstallieren"; remove: "entfernen"; edit: "bearbeiten"; voice: "per sprache bearbeiten"; share: "teilen" }
+    zh { addFav: "添加到收藏"; removeFav: "从收藏移除"; emptyList: "没有可用应用"; pin: "添加到主屏幕"; info: "应用信息"; uninstall: "卸载"; remove: "移除"; edit: "编辑"; voice: "语音编辑"; share: "分享" }
+    ru { addFav: "Добавить в избранное"; removeFav: "Убрать из избранного"; emptyList: "Нет приложений"; pin: "добавить на главный экран"; info: "о приложении"; uninstall: "удалить"; remove: "убрать"; edit: "изменить"; voice: "изменить голосом"; share: "поделиться" }
+    ja { addFav: "お気に入りに追加"; removeFav: "お気に入りから削除"; emptyList: "アプリがありません"; pin: "ホームに追加"; info: "アプリ情報"; uninstall: "アンインストール"; remove: "削除"; edit: "編集"; voice: "音声で編集"; share: "共有" }
+    uk { addFav: "Додати до обраного"; removeFav: "Видалити з обраного"; emptyList: "Немає доступних програм"; pin: "додати на головний екран"; info: "про додаток"; uninstall: "видалити"; remove: "прибрати"; edit: "змінити"; voice: "змінити голосом"; share: "поділитися" }
+    fr { addFav: "Ajouter aux favoris"; removeFav: "Retirer des favoris"; emptyList: "Aucune application disponible"; pin: "ajouter à l’accueil"; info: "infos sur l’appli"; uninstall: "désinstaller"; remove: "retirer"; edit: "modifier"; voice: "modifier à la voix"; share: "partager" }
+    tr { addFav: "Favorilere ekle"; removeFav: "Favorilerden çıkar"; emptyList: "Uygulama yok"; pin: "ana ekrana ekle"; info: "uygulama bilgileri"; uninstall: "yüklemeyi kaldır"; remove: "kaldır"; edit: "düzenle"; voice: "sesle düzenle"; share: "paylaş" }
+    it { addFav: "Aggiungi ai preferiti"; removeFav: "Rimuovi dai preferiti"; emptyList: "Nessuna app disponibile"; pin: "aggiungi alla schermata home"; info: "informazioni app"; uninstall: "disinstalla"; remove: "rimuovi"; edit: "modifica"; voice: "modifica con la voce"; share: "condividi" }
+    vi { addFav: "Thêm vào yêu thích"; removeFav: "Xóa khỏi yêu thích"; emptyList: "Không có ứng dụng"; pin: "thêm vào màn hình chính"; info: "thông tin ứng dụng"; uninstall: "gỡ cài đặt"; remove: "gỡ"; edit: "chỉnh sửa"; voice: "chỉnh sửa bằng giọng nói"; share: "chia sẻ" }
+    ar { addFav: "إضافة إلى المفضلة"; removeFav: "إزالة من المفضلة"; emptyList: "لا توجد تطبيقات"; pin: "إضافة إلى الشاشة الرئيسية"; info: "معلومات التطبيق"; uninstall: "إلغاء التثبيت"; remove: "إزالة"; edit: "تعديل"; voice: "تعديل بالصوت"; share: "مشاركة" }
+    fa { addFav: "افزودن به موارد دلخواه"; removeFav: "حذف از موارد دلخواه"; emptyList: "برنامه‌ای موجود نیست"; pin: "افزودن به صفحه اصلی"; info: "اطلاعات برنامه"; uninstall: "حذف نصب"; remove: "برداشتن"; edit: "ویرایش"; voice: "ویرایش با صدا"; share: "هم‌رسانی" }
+  }
+  source s = android.strip
+  source drawer = android.drawer
+  state harmonyDock = null persist
+  state heldKey = ""
+  state pressX = 0.5
+  let side = s.vertical ? 54 : 64
+  let glass = linear(0,0,0.85,1,[alpha(mix(surface,accent,0.39),0.72),alpha(surface,0.56),alpha(mix(background,accent,0.22),0.65),alpha(mix(surface,foreground,0.28),0.62)])
+  let rim = alpha(mix(foreground,accent,0.5),0.48)
+  state addingFavorite = false
+  let apps = drawer.apps ?? []
+  let defaults = ["com.google.android.dialer","com.whatsapp","com.brave.browser","com.google.android.GoogleCamera"]
+  let favoriteKeys = harmonyDock ?? defaults.map(p => find(apps,a => startsWith(a.key,"a:"+p+"/")).key).filter(k => k != null)
+  let favorites = take(favoriteKeys.map(key => apps.find(a => a.key == key)).filter(a => a != null), 4)
+  let available = apps.filter(a => !contains(favoriteKeys, a.key)).sortBy(a => lower(a.label))
+  // The app whose long-press menu is open, by key, and the shortcuts it offers: null while they load.
+  state menu = ""
+  state menuShortcuts = null
+
+  // An app's icon as home draws it: its silhouette or its initials on a badge when home's apps are bare, so they read on
+  // any wallpaper.
+  component Icon(a) {
+    if s.bare && (s.monochrome || !a.hasIcon) {
+      Box {
+        size: 40
+        align: center
+        radius: 20 * corners
+        background: surface
+        if a.hasIcon {
+          Image { src: a.icon; size: 30; tint: accent; label: a.label }
+        } else {
+          Text { text: a.initials; fontSize: 14; color: accent }
+        }
+      }
+    } else {
+      if a.hasIcon {
+        Image { src: a.icon; size: s.monochrome ? 40 : side; radius: side*0.24; clip: true; tint: s.monochrome ? accent : null; label: a.label }
+      } else {
+        Text { text: a.initials; fontSize: 16; color: accent }
+      }
+    }
+  }
+
+  component Cell(a) {
+    Box {
+      size: side
+      align: center
+      radius: 12 * corners
+      clip: true
+      // Paused work apps show dimmed; opening one turns work apps back on.
+      opacity: a.paused ? 0.4 : 1
+      onPress: { heldKey = a.key; pressX = clamp(x/side,0,1) }
+      onRelease: heldKey = ""
+      scale: heldKey == a.key ? 0.88 : 1
+      animate scale: spring(0.58,480)
+      onTap: open(a.key)
+      onLongPress: {
+        haptic()
+        menuShortcuts = null
+        menu = a.key
+        menuShortcuts = shortcuts(a.key)
+      }
+      Box { size: side; align: topEnd
+        Icon { a: a }
+        Box { size: side; radius: side*0.24; background: radial(pressX,0.3,0.85,[alpha(accent,0.72),transparent]); opacity: heldKey == a.key ? 1 : 0; animate opacity: tween(220ms,"out") }
+        if a.dot { Box { size: 9; background: red; radius: 5; border: 1; borderColor: foreground } }
+      }
+      Popup {
+        visible: menu == a.key && menuShortcuts != null
+        position: above
+        onDismiss: menu = ""
+        width: 200
+        gap: 0
+        // The app's shortcuts first, as stock launchers list them: tap to open, + to put one on home.
+        for sc in menuShortcuts key sc.key {
+          Row {
+            fill: width
+            align: center
+            gap: 10
+            padding: [12, 6]
+            onTap: { menu = ""; open(sc.key) }
+            Image { src: sc.icon; size: 24; tint: s.monochrome ? accent : null; label: sc.name }
+            Text { text: sc.name; weight: 1; maxLines: 1 }
+            Text { text: "[+]"; color: accent; onTap: { menu = ""; appAction("pin", sc.key) } }
+          }
+        }
+        Spacer { visible: len(menuShortcuts) > 0; height: 1; fill: width; background: border }
+        for w in a.actions {
+          Text { text: get(str, w, w); fontSize: 15; fill: width; padding: [12, 12]; onTap: { menu = ""; appAction(w, a.key) } }
+        }
+        Text {
+          text: str.removeFav
+          fontSize: 15
+          fill: width
+          padding: [12, 12]
+          onTap: {
+            menu = ""
+            harmonyDock = favoriteKeys.filter(key => key != a.key)
+          }
+        }
+      }
+    }
+  }
+
+  component AddFavorite() {
+    Box {
+      size: side
+      align: center
+      radius: 12 * corners
+      onTap: addingFavorite = true
+      Text { text: "+"; color: accent; fontSize: 24 }
+      Popup {
+        visible: addingFavorite
+        onDismiss: addingFavorite = false
+        position: above
+        width: 250
+        gap: 0
+        Text { text: str.addFav; padding: [12, 10]; fill: width }
+        Column {
+          height: min(220, max(48, len(available) * 44))
+          fill: width
+          lazy: true
+          gap: 0
+          if len(available) == 0 {
+            Text { text: str.emptyList; padding: [12, 10]; color: muted }
+          }
+          for a in available key a.key {
+            Row {
+              fill: width
+              height: 44
+              padding: [12, 0]
+              align: center
+              gap: 10
+              onTap: {
+                if len(favorites) < 4 && !contains(favoriteKeys, a.key) {
+                  harmonyDock = flatten([favorites.map(app => app.key),[a.key]])
+                  addingFavorite = false
+                }
+              }
+              if a.hasIcon {
+                Image { src: a.icon; size: 26; label: a.label }
+              }
+              Text { text: a.label; weight: 1; maxLines: 1 }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  if s.vertical {
+    Column {
+      width: 70; fill: height; scroll: true; gap: 8; align: center; padding: [0,10]
+      background: glass; frost: 22; border: 0.8; borderColor: rim; radius: 29
+      for a in favorites key a.key { Cell { a: a } }
+      if len(favorites) < 4 { AddFavorite {} }
+    }
+  } else {
+    Box { fill: width; padding: [6,0]
+    Row {
+      fill: width; justify: spaceAround; align: center; gap: 0; padding: [5,11]
+      background: glass; frost: 22; border: 0.8; borderColor: rim; radius: 29
+      for a in favorites key a.key { Cell { a: a } }
+      if len(favorites) < 4 { AddFavorite {} }
+    }
+  }
+  }
+}

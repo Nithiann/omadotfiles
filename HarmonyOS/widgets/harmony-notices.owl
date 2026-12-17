@@ -1,0 +1,229 @@
+panel "HarmonyOS · Notifications" {
+  meta { owl: 32 }
+  strings {
+    en { controls: "Controls"; alerts: "Notifications"; saver: "Power saver"; castScreen: "Cast"; darkMode: "Dark mode"; noneLeft: "No notifications"; gps: "Location"; silent: "Mute"; access: "Allow notification access  ›"; player: "Music"; quiet: "Do not disturb"; flight: "Airplane"; wifiLabel: "Wi-Fi"; lamp: "Flashlight" }
+    nl { controls: "Bediening"; alerts: "Meldingen"; saver: "Besparen"; castScreen: "Casten"; darkMode: "Donker"; noneLeft: "Geen meldingen"; gps: "Locatie"; silent: "Media uit"; access: "Meldingstoegang instellen  ›"; player: "Muziek"; quiet: "Niet storen"; flight: "Vliegtuig"; wifiLabel: "Wifi"; lamp: "Zaklamp" }
+  }
+  source m = android.modes
+  source n = android.notifications
+  source v = android.volume
+  source music = android.media
+  source now = clock every 1m
+  state notices = true
+  state pressed = ""
+  state dragKey = ""
+  state slide = 0
+  state shift = 0
+  state fade = 1
+  state vanish = ""
+  state volumeDrag = -1
+  let ink = foreground
+  let wide = screenWidth-36
+  let half = (wide-12)/2
+  let glass = linear(0,0,0.85,1,[alpha(mix(surface,accent,0.39),0.72),alpha(surface,0.56),alpha(mix(background,accent,0.22),0.65),alpha(mix(surface,foreground,0.28),0.62)])
+  let rim = alpha(mix(foreground,accent,0.5),0.48)
+  let buttons = [
+    {id:"torch",icon:"torch",title:str.lamp,active:m.torch},
+    {id:"mute",icon:"mute",title:str.silent,active:v.muted},
+    {id:"airplane",icon:"✈",title:str.flight,active:m.airplane},
+    {id:"location",icon:"⌖",title:str.gps,active:m.location},
+    {id:"data",icon:"cell",title:"Data",active:false},
+    {id:"battery",icon:"battery",title:str.saver,active:m.saver},
+    {id:"cast",icon:"cast",title:str.castScreen,active:false},
+    {id:"dark",icon:"◐",title:str.darkMode,active:m.dark}
+  ]
+  opacity: 0.73
+  keyboard: false
+  fps: fade < 1 ? 60 : 1
+  every frame {
+    if fade < 1 {
+      fade = min(1,fade+dt*3.6)
+      if fade >= 1 { notification("dismiss",vanish); vanish = "" }
+    }
+  }
+  component Icon(kind, d = 24, tint = ink) {
+    Canvas {
+      size: d
+      let s = width/24
+      if kind == "wifi" {
+        path([[3*s,9*s],[7*s,6.5*s],[12*s,5.5*s],[17*s,6.5*s],[21*s,9*s]], stroke:tint, width:1.8*s, cap:round)
+        path([[6*s,13*s],[9*s,11.5*s],[12*s,11*s],[15*s,11.5*s],[18*s,13*s]], stroke:tint, width:1.8*s, cap:round)
+        path([[9*s,16.5*s],[12*s,15.5*s],[15*s,16.5*s]], stroke:tint, width:1.8*s, cap:round)
+        circle(12*s,19.5*s,1.3*s,fill:tint)
+      } else if kind == "bt" {
+        path([[7*s,7*s],[17*s,16*s],[12*s,21*s],[12*s,3*s],[17*s,8*s],[7*s,17*s]],stroke:tint, width:1.7*s, cap:round)
+      } else if kind == "cell" {
+        for i in range(4) {
+          let h = (4+3.5*i)*s
+          rect((3+i*5)*s,20*s-h,3*s,h,radius:s,fill:tint)
+        }
+      } else if kind == "sun" {
+        circle(12*s,12*s,4*s,fill:tint)
+        for i in range(8) {
+          let a = i*0.7854
+          line((12+cos(a)*6.5)*s,(12+sin(a)*6.5)*s,(12+cos(a)*9.5)*s,(12+sin(a)*9.5)*s,stroke:tint, width:1.5*s, cap:round)
+        }
+      } else if kind == "speaker" || kind == "mute" {
+        path([[3*s,9*s],[7*s,9*s],[12*s,5*s],[12*s,19*s],[7*s,15*s],[3*s,15*s]],closed:true,fill:tint)
+        if kind == "speaker" {
+          path([[15*s,8*s],[17*s,10*s],[17*s,14*s],[15*s,16*s]],stroke:tint, width:1.6*s, cap:round)
+          path([[18*s,5*s],[21*s,9*s],[21*s,15*s],[18*s,19*s]],stroke:tint, width:1.6*s, cap:round)
+        } else {
+          line(15*s,9*s,21*s,15*s,stroke:tint, width:1.6*s, cap:round)
+          line(21*s,9*s,15*s,15*s,stroke:tint, width:1.6*s, cap:round)
+        }
+      } else if kind == "battery" {
+        rect(2*s,7*s,18*s,10*s,radius:2*s,stroke:tint, width:1.5*s, cap:round)
+        rect(5*s,10*s,12*s,4*s,radius:s,fill:tint)
+        rect(21*s,10*s,1.5*s,4*s,fill:tint)
+      } else if kind == "camera" {
+        rect(2*s,6*s,20*s,14*s,radius:3*s,stroke:tint, width:1.6*s, cap:round)
+        rect(8*s,4*s,8*s,2*s,radius:s,fill:tint)
+        circle(12*s,13*s,3.8*s,stroke:tint, width:1.6*s, cap:round)
+      } else if kind == "calculator" {
+        rect(5*s,2*s,14*s,20*s,radius:3*s,stroke:tint, width:1.6*s, cap:round)
+        line(8*s,7*s,16*s,7*s,stroke:tint, width:1.5*s, cap:round)
+        for i in range(4) { circle((9+(i%2)*6)*s,(12+floor(i/2)*5)*s,1.2*s,fill:tint) }
+      } else if kind == "torch" {
+        path([[7*s,3*s],[17*s,3*s],[17*s,7*s],[14.5*s,10*s],[14.5*s,21*s],[9.5*s,21*s],[9.5*s,10*s],[7*s,7*s]],closed:true,stroke:tint, width:1.6*s, cap:round)
+        circle(12*s,13*s,s,fill:tint)
+      } else if kind == "cast" {
+        path([[3*s,10*s],[3*s,4*s],[21*s,4*s],[21*s,18*s],[12*s,18*s]],stroke:tint, width:1.6*s, cap:round)
+        path([[3*s,13*s],[6*s,14*s],[8*s,16*s],[9*s,19*s]],stroke:tint, width:1.6*s, cap:round)
+        circle(3*s,19*s,1.5*s,fill:tint)
+      } else { text(kind,12*s,12*s,size:22*s,align:center,color:tint) }
+    }
+  }
+
+
+  component Capsule(symbol,title,action,active) {
+    Row { weight: 1; height: 64; align: center; gap: 8; padding: [9,0]; radius: 32; frost: 24
+      border: 0.8; borderColor: rim; background: glass
+      scale: pressed == action ? 0.94 : 1; animate scale: spring(0.62,410)
+      onPress: pressed = action
+      onRelease: pressed = ""
+      onTap: { if action == "dnd" { dnd(!m.dnd) } else { settings(action) } }
+      Box { size: 43; align: center; radius: 22; background: active ? accent : alpha(foreground,0.18); animate background: tween(220ms,"ease")
+        Icon { kind: symbol; tint: active ? background : ink }
+      }
+      Text { text: title; color: ink; font: sans; fontSize: 13; maxLines: 1; weight: 1 }
+    }
+  }
+  component Level(audio) {
+    let val = audio ? (volumeDrag >= 0 ? volumeDrag : v.level) : m.brightness
+    Box { width: half; height: 62; radius: 31; frost: 22; background: glass; border: 0.9; borderColor: rim; clip: true; align: start
+      drag: horizontal
+      onTap: { if audio { volume(round(clamp(x/half*100,0,100))) } else { settings("display") } }
+      onDrag: { if audio { volumeDrag = round(clamp(x/half*100,0,100)); volume(volumeDrag) } }
+      onDragEnd: volumeDrag = -1
+      onLongPress: settings(audio ? "volume" : "display")
+      scale: audio && volumeDrag >= 0 ? 1.04 : 1; animate scale: spring()
+      Canvas { fill: true
+        let pos = width*(val ?? 0)/100
+        rect(0,0,pos,height,fill:linear(0,0,width,height,[alpha(accent,0.89),alpha(accent,0.68)]))
+        if audio && volumeDrag >= 0 { circle(pos,height/2,44,fill:radial(pos,height/2,44,[alpha(accent,0.75),transparent])) }
+      }
+      Row { padding: [18,0]; align: center
+        Icon { kind: audio ? (v.muted ? "mute" : "speaker") : "sun"; tint: val > 26 ? background : ink }
+      }
+    }
+  }
+  Column { fill: true; padding: [18,14]; gap: 16
+    drag: horizontal
+    onDrag: shift = shift+dx
+    onDragEnd: { if abs(shift)>36 { notices = shift>0 }; shift = 0 }
+    Row { fill: width; align: center
+      Text { text: fmtTime(now,"HH:mm"); font: sans; fontSize: 28; color: ink }
+      Spacer { weight: 1 }
+      Text { text: fmtTime(now,"EEE d MMM"); font: sans; color: ink }
+      Text { text: "⚙"; fontSize: 23; color: ink; padding: 6; onTap: launcher("settings") }
+    }
+    Row { fill: width; radius: 28; background: alpha(foreground,0.12); padding: 4; gap: 0
+      for i in range(2) {
+        Text { weight: 1; text: i == 0 ? str.alerts : str.controls; font: sans; fontSize: 15; color: ink; align: center; padding: [0,10]; radius: 24
+          background: notices == (i==0) ? alpha(accent,0.28) : transparent
+          animate background: tween(220ms,"ease")
+          onTap: notices = i==0
+        }
+      }
+    }
+    if !notices {
+      Column { weight: 1; fill: width; scroll: true; gap: 14
+        Row { fill: width; gap: 12
+          Capsule { symbol: "wifi"; title: str.wifiLabel; action: "wifi"; active: m.wifi }
+          Capsule { symbol: "bt"; title: "Bluetooth"; action: "bluetooth"; active: m.bluetooth }
+        }
+        Row { fill: width; align: center; gap: 12; padding: 13; radius: 25; frost: 24; background: glass; border: 0.8; borderColor: rim
+          Box { size: 48; radius: 14; clip: true; align: center; background: linear(0,0,1,1,[accent,magenta])
+            if music.art != null { Image { src: music.art; size: 48; fit: cover } } else { Text { text: "♫"; color: ink; fontSize: 23 } }
+          }
+          Column { weight: 1; onTap: media("open")
+            Text { text: music.title ?? str.player; font: sans; fontSize: 15; color: ink; maxLines: 1 }
+            Text { text: music.artist ?? "Media"; font: sans; color: alpha(foreground,0.83); fontSize: 12; maxLines: 1 }
+          }
+          Text { text: "│◀"; padding: 5; color: ink; onTap: media("previous") }
+          Text { text: music.playing ? "Ⅱ" : "▶"; padding: 5; fontSize: 22; color: ink; onTap: media("toggle") }
+          Text { text: "▶│"; padding: 5; color: ink; onTap: media("next") }
+        }
+        Row { fill: width; gap: 12
+          Level { audio: false }
+          Level { audio: true }
+        }
+        Row { fill: width; gap: 12
+          Capsule { symbol: "☾"; title: str.quiet; action: "dnd"; active: m.dnd }
+          Capsule { symbol: "speaker"; title: "Audio"; action: "output"; active: false }
+        }
+        Grid { columns: 4; gap: 13
+          for b in buttons {
+            Column { align: center; gap: 6
+              Box { size: 59; radius: 30; border: 0.8; borderColor: rim; frost: 19; align: center
+                background: b.active ? accent : alpha(foreground,0.27)
+                animate background: tween(260ms,"ease")
+                scale: pressed == b.id ? 0.84 : 1; animate scale: spring(0.53,440)
+                onPress: pressed = b.id
+                onRelease: pressed = ""
+                onTap: { if b.id == "torch" { torch("toggle") } else if b.id == "mute" { volume("toggle") } else { settings(b.id) } }
+                Box { size: 58; radius: 29; background: radial(0.32,0,0.85,[alpha(foreground,0.31),transparent]) }
+                Icon { kind: b.icon; d: 26; tint: b.active ? background : ink }
+              }
+              Text { text: b.title; color: ink; font: sans; fontSize: 12; maxLines: 1 }
+            }
+          }
+        }
+      }
+    } else {
+      Column { fill: width; weight: 1; lazy: true; gap: 10
+        if !n.available {
+          Text { text: str.access; font: sans; color: ink; padding: 16; radius: 20; background: glass; onTap: notification("open","") }
+        } else if len(n.items)==0 { Text { text: str.noneLeft; color: ink; font: sans; padding: 16 } }
+        for j in n.items key j.key {
+          Box { fill: width
+            Row { fill: width; radius: 22; background: glass; frost: 22; border: 0.7; borderColor: rim; padding: 14; gap: 11
+              offset: [vanish == j.key ? -wide*fade : (dragKey == j.key ? slide : 0),0]
+              animate offset: spring(0.78,370)
+              opacity: vanish == j.key ? 1-fade : 1
+              onTap: notification("open",j.key)
+              drag: horizontal
+              onDrag: { if j.clearable && fade >= 1 { dragKey = j.key; slide = min(0,slide+dx) } }
+              onDragEnd: { if slide < -wide*0.26 && j.clearable && fade >= 1 { vanish = j.key; fade = 0 }; slide = 0; dragKey = "" }
+              Image { src: j.icon; size: 32 }
+              Column { weight: 1
+                Text { text: j.app; color: alpha(foreground,0.83); font: sans; fontSize: 12; maxLines: 1 }
+                Text { text: j.title; color: ink; font: sans; fontWeight: 600; maxLines: 1 }
+                Text { text: j.text; color: ink; font: sans; maxLines: 3; fontSize: 13 }
+              }
+              Text { text: fmtTime(j.time,"HH:mm"); font: sans; color: ink; fontSize: 11 }
+            }
+            if vanish == j.key {
+              Canvas { fill: width; height: 80
+                for i in range(36) {
+                  circle(width*((i*17)%37)/37-fade*65,40+sin(i*7)*(15+fade*26),1+i%3,fill:alpha(accent,1-fade))
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

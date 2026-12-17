@@ -1,0 +1,13 @@
+version = 1
+columns = 4
+
+[[page]]
+face = "harmony-home-search.owl"
+
+[[page]]
+tiles = [
+  { app = "com.google.android.apps.translate", x = 0, y = 7 },
+  { app = "com.google.android.apps.docs", x = 1, y = 7 },
+  { app = "com.google.android.apps.maps", x = 2, y = 7 },
+  { app = "com.android.vending", x = 3, y = 7 },
+]

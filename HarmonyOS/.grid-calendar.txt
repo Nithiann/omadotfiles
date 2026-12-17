@@ -1,0 +1,84 @@
+widget "HarmonyOS · Calendar" {
+  meta { owl: 32 }
+  strings {
+    en { power: "Battery"; charging: "Charging"; discharge: "On battery" }
+    nl { power: "Batterij"; charging: "Wordt opgeladen"; discharge: "Op batterij" }
+  }
+  size: 4x2
+  minSize: 4x2
+  page: 1
+  padding: 0
+  source now = clock every 1m
+  source bat = android.battery
+  state card = false
+  state light = 0.3
+  state touch = false
+  state gleam = 1
+  state travel = 0
+  fps: gleam < 1 ? 60 : 1
+  every frame { if gleam < 1 { gleam = min(1,gleam+dt*1.5) } }
+  let unit = min(tileWidth/4,tileHeight/1.82)
+  let glass = linear(0,0,0.85,1,[alpha(mix(surface,accent,0.39),0.72),alpha(surface,0.56),alpha(mix(background,accent,0.22),0.65),alpha(mix(surface,foreground,0.28),0.62)])
+  let rim = alpha(mix(foreground,accent,0.5),0.48)
+    Box {
+      fill: true; radius: 27; clip: true; frost: 24; background: glass; border: 0.9; borderColor: rim
+      scale: touch ? 0.975 : 1
+      animate scale: spring(0.65,340)
+      onPress: { touch = true; light = clamp(x/tileWidth,0,1) }
+      onRelease: touch = false
+      onTap: { card = !card; gleam = 0 }
+      drag: vertical
+      onDrag: { travel = travel + dy; light = clamp(x/tileWidth,0,1); touch = true }
+      onDragEnd: { if abs(travel)>20 { card = !card; gleam = 0 }; travel = 0; touch = false }
+      Box { fill: true; background: radial(light,0.35,0.54,[alpha(accent,0.56),transparent]); opacity: touch ? 1 : 0; animate opacity: tween(360ms,"out") }
+      if gleam < 1 {
+        Canvas { fill: true
+          let beam = (gleam*1.8-0.4)*width
+          rect(0,0,width,height,fill:linear(beam-74,0,beam+74,52,[transparent,alpha(accent,0.08),alpha(foreground,0.29),alpha(foreground,0.08),transparent]))
+        }
+      }
+      Box { fill: true; align: topEnd; padding: [11,30]
+        Column { gap: 4
+          for i in range(2) {
+            Box { size: 4; radius: 2; background: (i==1)==card ? accent : alpha(foreground,0.36); animate background: tween(200ms,"ease") }
+          }
+        }
+      }
+      Column {
+        fill: true; padding: [19,12,24,12]; gap: 0
+        offset: [0,card ? -tileHeight-4 : 0]; animate offset: spring(0.8,280)
+        Row {
+          fill: width; align: center
+          Text { text: fmtTime(now,"HH:mm"); font: sans; fontWeight: 400; letterSpacing: -2; fontSize: unit*0.49; color: foreground }
+          Spacer { weight: 1 }
+          Column { align: end; gap: 2
+            Text { align: end; text: capitalize(fmtTime(now,"EEEE")); font: sans; fontSize: 15; color: foreground; bold: true }
+            Text { align: end; text: fmtTime(now,"d MMMM"); font: sans; fontSize: 13; color: foreground }
+          }
+        }
+        Spacer { weight: 1 }
+        Canvas {
+          fill: width; height: 52
+          let stepX = width/7
+          let cy = 35
+          for i in range(7) {
+            let cx = (i+0.5)*stepX
+            let day = now+i*86400
+            text(upper(take(fmtTime(day,"EEE"),2)),cx,8,size:10,font:sans,align:center,color:alpha(foreground,0.88))
+            if i == 0 { circle(cx,cy,min(15,stepX/2-1),fill:accent) }
+            text(fmtTime(day,"d"),cx,cy,size:14,font:sans,fontWeight:i == 0 ? 600 : 400,align:center,color:i == 0 ? background : foreground)
+          }
+        }
+      }
+      Column {
+        fill: true; padding: [18,14]; gap: 6
+        offset: [0,card ? 0 : tileHeight+4]; animate offset: spring(0.8,280)
+        Text { text: str.power; font: sans; color: foreground; fontSize: 14 }
+        Text { text: str(bat.level)+"%"; font: sans; color: foreground; fontSize: 36 }
+        Box { fill: width; height: 7; radius: 4; background: alpha(foreground,0.22)
+          Box { width: (tileWidth-36)*bat.level/100; height: 7; radius: 4; background: accent }
+        }
+        Text { text: bat.charging ? str.charging : str.discharge; color: foreground; font: sans; fontSize: 12 }
+      }
+    }
+}

@@ -1,0 +1,28 @@
+version = 1
+[home]
+home-page = 0
+app-tiles = false
+recent-apps = false
+app-animation = true
+empty-page-left = false
+empty-page-right = false
+parallax = false
+columns = 4
+single-page = true
+[widgets]
+gaps-in = 6
+gaps-out = 12
+opacity = 0.32
+frost = true
+border-width = 0
+[icons]
+monochrome = false
+[corners]
+scale = 0.85
+[status-bar]
+framed = false
+border-width = 0
+[gestures]
+swipe-up = "harmony-apps.owl"
+swipe-down = "harmony-control.owl"
+double-tap = "harmony-notices.owl"
