@@ -2,7 +2,9 @@ widget "ubuntu_touch" {
   size: 1x10
   padding: 0
   meta { owl: 27; description: "Een zoekbare appbibliotheek met verticale favorieten." }
+  source hiddenKeys = file("~/.config/omalauncher/hidden-apps.json") json
   source drawer = android.drawer
+  let visibleCatalog = hiddenKeys == null ? [] : (drawer.apps ?? []).filter(candidate => !contains(hiddenKeys,candidate.key))
   source recent = android.recent
   state inlineQuery = ""
   state favorites = [] persist
@@ -12,7 +14,7 @@ widget "ubuntu_touch" {
   state motionFrom = 0
   state drawerProgress = 1
   state dismissDrag = 0
-  let apps = drawer.apps.filter(a => a.kind == "android")
+  let apps = visibleCatalog.filter(a => a.kind == "android")
   let search = trim(inlineQuery)
   let results = len(search) > 0 ? rank(apps, search) : apps
   let pinned = apps.filter(a => contains(favorites, a.key))

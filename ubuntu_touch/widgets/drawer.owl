@@ -1,9 +1,11 @@
 panel "Zoeken en chatten" {
   meta { owl: 27; description: "Apps zoeken en de agent iets vragen vanuit de onderste balk." }
+  source hiddenKeys = file("~/.config/omalauncher/hidden-apps.json") json
   source drawer = android.drawer
+  let visibleCatalog = hiddenKeys == null ? [] : (drawer.apps ?? []).filter(candidate => !contains(hiddenKeys,candidate.key))
   state pick = null
   let typed = trim(query)
-  let hits = typed == "" ? [] : take(rank(drawer.apps, typed), 4)
+  let hits = typed == "" ? [] : take(rank(visibleCatalog, typed), 4)
   let opens = len(hits) > 0 && strongMatch(hits[0], typed)
   let chosen = pick ?? (opens ? 0 : -1)
 

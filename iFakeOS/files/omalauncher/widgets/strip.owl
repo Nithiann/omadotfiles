@@ -2,7 +2,7 @@ strip "favorite apps" {
   meta { description: "Fixed favorite apps above the prompt bar"; version: "1.0"; license: "MIT"; category: "system"; owl: 27 }
   // The long-press menu's entries, by appAction's words, in the phone's language where it has a set.
   strings {
-    nl { uiRemovefromfavorites: "Uit favorieten verwijderen"; uiAddtofavorites: "Aan favorieten toevoegen"; uiNoappsavailable: "Geen apps beschikbaar" }
+    nl { pin:"Zet op beginscherm"; info:"Appinfo"; uninstall:"Verwijder app"; remove:"Haal weg"; edit:"Bewerk"; voice:"Bewerk met stem"; share:"Deel"; uiRemovefromfavorites: "Uit favorieten verwijderen"; uiAddtofavorites: "Aan favorieten toevoegen"; uiNoappsavailable: "Geen apps beschikbaar" }
     en {
       uiRemovefromfavorites: "Remove from favorites"; uiAddtofavorites: "Add to favorites"; uiNoappsavailable: "No apps available"
       pin: "add to home"; info: "app info"; uninstall: "uninstall"; remove: "remove"; edit: "edit"; voice: "edit by voice"; share: "share" }
@@ -21,11 +21,21 @@ strip "favorite apps" {
     ar { pin: "إضافة إلى الشاشة الرئيسية"; info: "معلومات التطبيق"; uninstall: "إلغاء التثبيت"; remove: "إزالة"; edit: "تعديل"; voice: "تعديل بالصوت"; share: "مشاركة" }
     fa { pin: "افزودن به صفحه اصلی"; info: "اطلاعات برنامه"; uninstall: "حذف نصب"; remove: "برداشتن"; edit: "ویرایش"; voice: "ویرایش با صدا"; share: "هم‌رسانی" }
   }
+  source hiddenFile = file("~/.config/omalauncher/hidden-apps.json") json optional
+  state savedHidden = null persist
+  on hiddenFile first { if value != null && value != savedHidden { savedHidden = value } }
+  let hiddenKeys = linux ? hiddenFile : savedHidden
   source s = android.strip
   source drawer = android.drawer
+  let visibleCatalog = hiddenKeys == null ? [] : (drawer.apps ?? []).filter(candidate => !contains(hiddenKeys,candidate.key))
+  let slot = s.vertical ? 76 : ((screenWidth ?? 376) - 16) / 4
+  let glyph = min(62, slot * 0.72)
+  let depth = glyph + 28
+  let material = linear(0.12, 0, 0.23, 1, [alpha(mix(foreground,accent,0.30), 0.32), alpha(mix(surface,accent,0.24), 0.19), alpha(foreground, 0.14), alpha(mix(foreground,accent,0.20), 0.23)])
   state favoriteKeys = ["a:com.snapchat.android/.PunkGhostAlias","a:com.spotify.music/.MainActivity","a:com.whatsapp/.Main","a:com.instagram.android/.activity.MainTabActivity","a:com.brave.browser/com.google.android.apps.chrome.Main"] persist
+  state dockPress = ""
   state addingFavorite = false
-  let apps = drawer.apps ?? []
+  let apps = (visibleCatalog ?? []).filter(a => linux || a.kind != "linux")
   let favorites = take(favoriteKeys.map(key => apps.find(a => a.key == key)).filter(a => a != null), 5)
   let available = apps.filter(a => !contains(favoriteKeys, a.key)).sortBy(a => lower(a.label))
   // The app whose long-press menu is open, by key, and the shortcuts it offers: null while they load.
@@ -39,7 +49,7 @@ strip "favorite apps" {
       Box {
         size: 40
         align: center
-        radius: 10.4
+        radius: 9.4
         background: surface
         if a.hasIcon {
           Image { src: a.icon; size: 30; tint: accent; label: a.label }
@@ -49,7 +59,7 @@ strip "favorite apps" {
       }
     } else {
       if a.hasIcon {
-        Image { src: a.icon; size: s.monochrome ? 34 : 40; tint: s.monochrome ? accent : null; label: a.label }
+        Box { size: glyph; radius: glyph * 0.235; clip: true; Image { src: a.icon; size: glyph; scale: 1.22; label: a.label } }
       } else {
         Text { text: a.initials; fontSize: 16; color: accent }
       }
@@ -58,12 +68,17 @@ strip "favorite apps" {
 
   component Cell(a) {
     Box {
-      size: 48
+      size: glyph + 4
       align: center
-      radius: 12 * corners
+      radius: glyph * 0.235 + 2
       clip: true
       // Paused work apps show dimmed; opening one turns work apps back on.
       opacity: a.paused ? 0.4 : 1
+      ripple: false
+      scale: dockPress == a.key ? 0.91 : 1
+      animate scale: spring(0.78, 550)
+      onPress: dockPress = a.key
+      onRelease: dockPress = ""
       onTap: open(a.key)
       onLongPress: {
         haptic()
@@ -72,6 +87,12 @@ strip "favorite apps" {
         menuShortcuts = shortcuts(a.key)
       }
       Icon { a: a }
+      if a.dot {
+        Box {
+          size:12; radius:6; background:red; border:1.2; borderColor:alpha(foreground,0.9)
+          offset:[glyph*0.36,-glyph*0.36]
+        }
+      }
       Popup {
         visible: menu == a.key && menuShortcuts != null
         position: above
@@ -86,7 +107,7 @@ strip "favorite apps" {
             gap: 10
             padding: [12, 6]
             onTap: { menu = ""; open(sc.key) }
-            Image { src: sc.icon; size: 24; tint: s.monochrome ? accent : null; label: sc.name }
+            Box { size: 24; radius: 5.64; clip: true; Image { src: sc.icon; size: 24; scale: s.monochrome ? 1 : 1.22; tint: s.monochrome ? accent : null; label: sc.name } }
             Text { text: sc.name; weight: 1; maxLines: 1 }
             Text { text: "[+]"; color: accent; onTap: { menu = ""; appAction("pin", sc.key) } }
           }
@@ -111,11 +132,11 @@ strip "favorite apps" {
 
   component AddFavorite() {
     Box {
-      size: 48
+      size: glyph + 4
       align: center
-      radius: 12 * corners
+      radius: glyph * 0.235 + 2
       onTap: addingFavorite = true
-      Text { text: "+"; color: accent; fontSize: 24 }
+      Text { text: "+"; color: foreground; font: sans; fontSize: 30 }
       Popup {
         visible: addingFavorite
         onDismiss: addingFavorite = false
@@ -145,7 +166,7 @@ strip "favorite apps" {
                 }
               }
               if a.hasIcon {
-                Image { src: a.icon; size: 26; label: a.label }
+                Box { size: 26; radius: 6.11; clip: true; Image { src: a.icon; size: 26; scale: 1.22; label: a.label } }
               }
               Text { text: a.label; weight: 1; maxLines: 1 }
             }
@@ -156,54 +177,32 @@ strip "favorite apps" {
   }
 
   if s.vertical {
-    // Beside the grid in landscape, scrolling down.
     Column {
-      width: 56
-      fill: height
-      scroll: true
-      gap: 0
-      align: center
-      padding: [0, 4]
-      // Home's tile glass and outline, unless home's apps are bare icons.
-      background: s.bare ? transparent : alpha(background, tileOpacity)
-      frost: s.bare ? 0 : tileFrost
-      border: s.bare ? 0 : borderWidth
-      borderColor: s.border
-      radius: 16 * corners
-      for a in favorites key a.key {
-        Cell { a: a }
-      }
+      width: depth; fill: height; scroll: true; gap: 10; align: center; padding: [0, 14]
+      background: material; frost: 32; border: 0.8; borderColor: alpha(mix(foreground,accent,0.32), 0.38)
+      radius: depth * 0.41
+      for a in favorites key a.key { Cell { a: a } }
       if len(favorites) < 5 { AddFavorite {} }
     }
   } else {
-    // Crop the lower 16 dp of the glass so it meets the prompt flush.
     Box {
-      fill: width
-      height: 56
-      Column {
-        fill: width
-        height: 56
-        clip: true
-        radius: 0
-        scroll: true
-        Box {
-          fill: width
-          height: 72
-          background: linear(0, 0, 0, 0.778, [mix(alpha(background, tileOpacity), alpha(white, 0.65), 0.18), alpha(background, tileOpacity), alpha(background, tileOpacity)])
-          frost: tileFrost
-          radius: 16
-        }
-      }
+      fill: width; height: depth
+      radius: depth * 0.41
+      frost: 32
+      background: material
+      border: 0.8
+      borderColor: alpha(mix(foreground,accent,0.32), 0.38)
+      clip: true
+      padding: [8, 0]
       Row {
-        fill: width
-        height: 56
-        justify: spaceEvenly
-        gap: 0
-        padding: [4, 0]
+        fill: width; height: depth; align: center
+        gap: 0; scroll: true
         for a in favorites key a.key {
-          Cell { a: a }
+          Box { width: slot; height: depth; align: center; Cell { a: a } }
         }
-        if len(favorites) < 5 { AddFavorite {} }
+        if len(favorites) < 5 {
+          Box { width: slot; height: depth; align: center; AddFavorite {} }
+        }
       }
     }
   }

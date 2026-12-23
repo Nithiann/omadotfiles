@@ -18,11 +18,13 @@ strip "favorite apps" {
     ar { pin: "إضافة إلى الشاشة الرئيسية"; info: "معلومات التطبيق"; uninstall: "إلغاء التثبيت"; remove: "إزالة"; edit: "تعديل"; voice: "تعديل بالصوت"; share: "مشاركة" }
     fa { pin: "افزودن به صفحه اصلی"; info: "اطلاعات برنامه"; uninstall: "حذف نصب"; remove: "برداشتن"; edit: "ویرایش"; voice: "ویرایش با صدا"; share: "هم‌رسانی" }
   }
+  source hiddenKeys = file("~/.config/omalauncher/hidden-apps.json") json
   source s = android.strip
   source drawer = android.drawer
+  let visibleCatalog = hiddenKeys == null ? [] : (drawer.apps ?? []).filter(candidate => !contains(hiddenKeys,candidate.key))
   state favoriteKeys = ["a:com.snapchat.android/.PunkGhostAlias","a:com.spotify.music/.MainActivity","a:com.whatsapp/.Main","a:com.instagram.android/.activity.MainTabActivity","a:com.brave.browser/com.google.android.apps.chrome.Main"] persist
   state addingFavorite = false
-  let apps = drawer.apps ?? []
+  let apps = visibleCatalog ?? []
   let favorites = take(favoriteKeys.map(key => apps.find(a => a.key == key)).filter(a => a != null), 5)
   let available = apps.filter(a => !contains(favoriteKeys, a.key)).sortBy(a => lower(a.label))
   // The app whose long-press menu is open, by key, and the shortcuts it offers: null while they load.

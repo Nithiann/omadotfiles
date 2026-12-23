@@ -3,8 +3,20 @@ panel "controls" {
     en { uiAirplanemode: "Airplane mode"; uiMobiledata: "Mobile data"; uiFlashlight: "Flashlight"; uiCastscreen: "Cast screen"; uiCalculator: "Calculator"; uiClock: "Clock"; uiLocation: "Location"; uiBatterysaver: "Battery saver"; uiLaunchersettings: "Launcher settings"; uiInternetsettings: "Internet settings"; uiAudiooutput: "Audio output"; uiEnablemediaaccess: "Enable media access"; uiNothingplaying: "Nothing playing"; uiSnoozeh: "Snooze 1h"; uiDismiss: "Dismiss"; uiReply: "Reply"; uiNotifications: "Notifications"; uiClear: "Clear"; uiAllownotificationaccess: "Allow notification access"; uiNorecentnotifications: "No recent notifications"; uiCollapse: "Collapse "; uiDone: "Done"; uiAddcontrols: "Add controls"; uiConnections: "Connections"; uiSound: "Sound"; uiUtilities: "Utilities"; uiNextalarm: "Next alarm · "; uiBrightness: "Brightness"; uiNowplaying: "Now playing"; uiUnknown: "Unknown"; uiOn: "On"; uiOff: "Off"; uiPriorityonly: "Priority only"; uiAlarmsonly: "Alarms only"; uiTotalsilence: "Total silence"; uiDisplaysettings: "Display settings"; uiTurnoff: "Turn off"; uiTurnon: "Turn on"; uiSearchcontrols: "Search controls"; uiNocontrolstoadd: "No controls to add"; uiEEEEMMMMd: "EEEE, MMMM d" }
     nl { uiAirplanemode: "Vliegtuigmodus"; uiMobiledata: "Mobiele data"; uiFlashlight: "Zaklamp"; uiCastscreen: "Scherm casten"; uiCalculator: "Rekenmachine"; uiClock: "Klok"; uiLocation: "Locatie"; uiBatterysaver: "Batterijbesparing"; uiLaunchersettings: "Launcherinstellingen"; uiInternetsettings: "Internetinstellingen"; uiAudiooutput: "Audio-uitvoer"; uiEnablemediaaccess: "Mediatoegang toestaan"; uiNothingplaying: "Geen muziek"; uiSnoozeh: "1 uur uitstellen"; uiDismiss: "Negeren"; uiReply: "Antwoorden"; uiNotifications: "Meldingen"; uiClear: "Wis"; uiAllownotificationaccess: "Meldingstoegang toestaan"; uiNorecentnotifications: "Geen recente meldingen"; uiCollapse: "Inklappen · "; uiDone: "Klaar"; uiAddcontrols: "Voeg toe"; uiConnections: "Verbindingen"; uiSound: "Geluid"; uiUtilities: "Hulpmiddelen"; uiNextalarm: "Volgende wekker · "; uiBrightness: "Helderheid"; uiNowplaying: "Speelt nu"; uiUnknown: "Onbekend"; uiOn: "Aan"; uiOff: "Uit"; uiPriorityonly: "Alleen prioriteit"; uiAlarmsonly: "Alleen wekkers"; uiTotalsilence: "Volledige stilte"; uiDisplaysettings: "Scherminstellingen"; uiTurnoff: "Uitzetten"; uiTurnon: "Aanzetten"; uiSearchcontrols: "Zoek regelaars"; uiNocontrolstoadd: "Geen regelaars beschikbaar"; uiEEEEMMMMd: "EEEE d MMMM" }
   }
-  meta { description: "Glass controls and notifications"; version: "2.0"; license: "MIT"; category: "system"; owl: 23 }
-  opacity: 0.53
+  meta { description: "Glass controls and notifications"; version: "3.0"; license: "MIT"; category: "system"; owl: 29 }
+  opacity: 0.54
+  source hiddenFile = file("~/.config/omalauncher/hidden-apps.json") json optional
+  state pendingHidden = null
+  source hiddenWrite = cmd("if [ ${sh(toJson(pendingHidden))} != null ]; then umask 077; cd ~/.config/omalauncher && printf %s ${sh(toJson(pendingHidden))} > hidden-apps.json.tmp && mv hidden-apps.json.tmp hidden-apps.json; fi") every 24h status optional
+  on hiddenWrite first { if pendingHidden != null && value.ok == false { pendingHidden = null } }
+  on pendingHidden == hiddenFile { if value { pendingHidden = null } }
+  state savedHidden = null persist
+  on hiddenFile first { if value != null && value != savedHidden { savedHidden = value } }
+  let hiddenKeys = linux ? hiddenFile : savedHidden
+  source privateDrawer = android.drawer
+  state editHidden = false
+  let manageHidden = linux && hiddenFile != null && editHidden
+  on search { editHidden = false }
   source m = android.modes
   source v = android.volume
   source md = android.media
@@ -14,8 +26,15 @@ panel "controls" {
   source apps = android.apps
   source alarm = android.alarm
   source now = clock every 30s
+  state hideDetails = false persist
+  state solidCards = false persist
+  state gentle = false persist
+  state noticeMode = 0 persist
+  state countOpen = false
+  state clearAsk = false
+  state clearAt = 0
   state panelIndex = 0
-  state page = 0
+  state controlPage = 0
   state dxPanel = 0
   state dyPage = 0
   state menu = ""
@@ -34,41 +53,76 @@ panel "controls" {
   state managing = ""
   state replying = ""
   state volumeDrag = -1
+  state opening = 0
+  state pagePosition = 0
+  state pageStart = 0
+  state glide = 1
+  on controlPage {
+    pageStart = pagePosition
+    glide = 0
+    picked = ""
+  }
+  on panelIndex { clearAsk = false; managing = ""; replying = ""; dragX = 0; dragKey = "" }
   every frame {
-    if lastPanelFrame != null && (time < lastPanelFrame || time-lastPanelFrame > 0.30) { menu = ""; search = "" }
+    if lastPanelFrame != null && (time < lastPanelFrame || time-lastPanelFrame > 0.65) {
+      menu = ""; search = ""; editing = false; picked = ""; pressed = ""
+      clearAsk = false; managing = ""; replying = ""; stack = ""; countOpen = false
+      volumeDrag = -1; dxPanel = 0; dyPage = 0; dragX = 0; dragKey = ""
+      controlPage = 0; panelIndex = 0; opening = 0; pagePosition = 0; pageStart = 0; glide = 1
+    }
+    if clearAsk && time-clearAt > 4 { clearAsk = false }
+    if opening < 1 { opening = min(1,opening+min(dt,0.04)/(gentle ? 0.13 : 0.34)) }
+    if dyPage == 0 && glide < 1 {
+      glide = min(1,glide+dt/(gentle ? 0.12 : 0.36))
+      pagePosition = controlPage+(pageStart-controlPage)*pow(1-glide,3)
+    }
     lastPanelFrame = time
-    if menu != "" && menuProgress < 1 { menuProgress = min(1,menuProgress+dt/0.28) }
+    if menu != "" && menuProgress < 1 { menuProgress = min(1,menuProgress+dt/(gentle ? 0.15 : 0.28)) }
     if reveal < 1 { reveal = min(1,reveal+dt/0.30) }
   }
 
+  fps: menuProgress < 1 && menu != "" || opening < 1 || glide < 1 || reveal < 1 || dxPanel != 0 || dyPage != 0 || dragX != 0 ? 60 : 30
+  let dutch = lang() == "nl"
+  let noticeCount = n.count ?? len(n.items ?? [])
+  let countOnly = noticeMode == 2 && !countOpen
+  let arrival = 1-pow(1-opening,3)
   let wide = screenWidth ?? 400
   let tall = screenHeight ?? 800
   let gap = 10
-  let u = max(43,min(92,min((wide-76)/4,(tall-151)/5)))
+  let u = max(44,min(94,min((wide-102)/4,(tall-158)/5)))
   let pair = u*2+gap
   let board = u*4+gap*3
-  let ink = mix("#f4f7ff",foreground,0.08)
-  let quiet = mix("#c2cce0",foreground,0.10)
-  let glassLight = mix(ink,accent,0.29)
-  let glassShade = mix(mix("#374663",surface,0.23),accent,0.24)
-  let veil = mix(mix("#182236",background,0.26),accent,0.09)
-  let edge = alpha(glassLight,0.32)
-  let glass = linear(0.13,0,0.87,1,[alpha(glassLight,0.27),alpha(glassLight,0.11),alpha(glassShade,0.49)])
-  let menuEase = menuProgress*menuProgress*(3-2*menuProgress)
-  let moduleY = 59+pair/2-tall/2
+  let room = tall-122-(tall < 610 ? 20 : 48)
+  let compact = tall < 610
+  let alarmRoom = !compact && room > 5*u+105 && alarm.set
+  let groupTop = compact ? 28 : 56
+  let pitch = room+12
+  let position = gentle ? controlPage : pagePosition
+  let ink = foreground
+  let quiet = mix(foreground,muted,0.44)
+  let glassLight = mix(ink,accent,0.08)
+  let glassShade = mix(surface,accent,0.10)
+  let veil = background
+  let edge = alpha(glassLight,0.26)
+  let glass = solidCards ? surface : linear(0.12,0,0.68,1,[alpha(glassLight,0.31),alpha(glassLight,0.13),alpha(glassShade,0.52),alpha(glassLight,0.16)])
+  let card = solidCards ? surface : linear(0,0,0.45,1,[alpha(mix(surface,foreground,0.16),0.86),alpha(mix(surface,accent,0.055),0.72)])
+  let menuEase = gentle ? menuProgress : 1-(1-menuProgress)*(1-menuProgress)*(1-menuProgress)
+  let moduleY = groupTop+pair/2-tall/2
   let levelsY = moduleY+pair+gap
-  let menuOrigin = get({radios:[-pair/2,moduleY],media:[page == 0 ? pair/2 : 0,moduleY],focus:[-pair/2,levelsY-(u+gap)/2],brightness:[(u+gap)/2,levelsY],volume:[(u+gap)*1.5,levelsY],torch:[-(u+gap)*1.5,levelsY+(u+gap)/2],gallery:[board/2-50,29-tall/2]},menu,[0,0])
-  let sheet = linear(0,0,0.8,1,[mix(glassShade,glassLight,0.11),mix("#202a3b",veil,0.36)])
-  let radioBlue = "#3188f4"
-  let radioGreen = "#36a879"
-  let amber = "#d18845"
+  let menuOrigin = get({radios:[-pair/2,moduleY],media:[controlPage == 0 ? pair/2 : 0,moduleY],focus:[-pair/2,levelsY-(u+gap)/2],brightness:[(u+gap)/2,levelsY],volume:[(u+gap)*1.5,levelsY],torch:[-(u+gap)*1.5,levelsY+(u+gap)/2],gallery:[board/2-50,groupTop+21-tall/2]},menu,[0,0])
+  let sheet = linear(0,0,0.8,1,[mix(glassShade,glassLight,0.11),mix(surface,veil,0.36)])
+  let activeRadio = accent
+  let dataTint = green
+  let amber = orange
   let hasMedia = (md.title ?? "") != ""
+  let canClear = count(n.items ?? [],j => j.clearable) > 0
+  on n { clearAsk = false }
   let groups = groupBy(n.items ?? [], j => j.package + "/" + (j.profile ?? ""))
   let radios = [
     {id:"airplane",name:str.uiAirplanemode,symbol:"✈",on:m.airplane,tint:amber},
-    {id:"wifi",name:"Wi-Fi",symbol:"wifi",on:m.wifi,tint:radioBlue},
-    {id:"bluetooth",name:"Bluetooth",symbol:"bt",on:m.bluetooth,tint:radioBlue},
-    {id:"data",name:str.uiMobiledata,symbol:"cell",on:sim.data,tint:radioGreen}
+    {id:"wifi",name:"Wi-Fi",symbol:"wifi",on:m.wifi,tint:activeRadio},
+    {id:"bluetooth",name:"Bluetooth",symbol:"bt",on:m.bluetooth,tint:activeRadio},
+    {id:"data",name:str.uiMobiledata,symbol:"cell",on:sim.data,tint:dataTint}
   ]
   let catalog = [
     {id:"torch",name:str.uiFlashlight,symbol:"torch",ok:m.torch != null},
@@ -89,7 +143,41 @@ panel "controls" {
     Canvas {
       size: d
       let s = width/24
-      if kind == "wifi" {
+      if kind == "heart" {
+        path([[12*s,21*s],[3*s,12*s],[2*s,8*s],[4*s,4*s],[8*s,3*s],[12*s,6*s],[16*s,3*s],[20*s,4*s],[22*s,8*s],[21*s,12*s]],closed:true,fill:tint)
+      } else if kind == "↗" {
+        path([[3*s,11*s],[21*s,3*s],[13*s,21*s],[11*s,13*s]],closed:true,stroke:tint,width:2*s,cap:round)
+      } else if kind == "☾" {
+        path([[15*s,2*s],[11*s,3*s],[7*s,6*s],[5*s,10*s],[5*s,14*s],[7*s,18*s],[11*s,21*s],[16*s,21*s],[20*s,18*s],[22*s,15*s],[18*s,16*s],[14*s,15*s],[11*s,12*s],[10*s,8*s],[12*s,4*s]],closed:true,fill:tint)
+      } else if kind == "bell" {
+        path([[3*s,17*s],[5*s,14*s],[6*s,8*s],[8*s,5*s],[12*s,4*s],[16*s,5*s],[18*s,8*s],[19*s,14*s],[21*s,17*s]],closed:true,stroke:tint,width:1.9*s,cap:round)
+        arc(12*s,19*s,2*s,95,170,stroke:tint,width:2*s,cap:round)
+        circle(12*s,3*s,1.4*s,fill:tint)
+      } else if kind == "sliders" {
+        for i in range(3) {
+          let y1 = (5+i*7)*s
+          let x1 = (i == 1 ? 15 : 9)*s
+          line(3*s,y1,x1-2.5*s,y1,stroke:tint,width:1.8*s,cap:round)
+          line(x1+2.5*s,y1,21*s,y1,stroke:tint,width:1.8*s,cap:round)
+          circle(x1,y1,2.4*s,stroke:tint,width:1.7*s)
+        }
+      } else if kind == "clock" || kind == "◷" {
+        circle(12*s,12*s,9*s,stroke:tint,width:1.9*s)
+        path([[12*s,6*s],[12*s,12*s],[16*s,14*s]],stroke:tint,width:1.9*s,cap:round)
+      } else if kind == "music" || kind == "♪" {
+        path([[8*s,17*s],[8*s,6*s],[20*s,3*s],[20*s,14*s]],stroke:tint,width:2.4*s)
+        circle(5.5*s,17*s,3.4*s,fill:tint)
+        circle(17.5*s,14*s,3.4*s,fill:tint)
+      } else if kind == "toggle" {
+        if md.playing {
+          for x1 in [5,14] { rect(x1*s,3*s,5*s,18*s,radius:1.2*s,fill:tint) }
+        } else { path([[5*s,3*s],[21*s,12*s],[5*s,21*s]],closed:true,fill:tint) }
+      } else if kind == "previous" || kind == "next" {
+        for x1 in [2,12] {
+          let p = (kind == "next" ? x1 : 24-x1)*s
+          path([[p,5*s],[p+(kind == "next" ? 10 : -10)*s,12*s],[p,19*s]],closed:true,fill:tint)
+        }
+      } else if kind == "wifi" {
         path([[3*s,9*s],[7*s,6.5*s],[12*s,5.5*s],[17*s,6.5*s],[21*s,9*s]], stroke:tint, width:1.8*s, cap:round)
         path([[6*s,13*s],[9*s,11.5*s],[12*s,11*s],[15*s,11.5*s],[18*s,13*s]], stroke:tint, width:1.8*s, cap:round)
         path([[9*s,16.5*s],[12*s,15.5*s],[15*s,16.5*s]], stroke:tint, width:1.8*s, cap:round)
@@ -141,7 +229,7 @@ panel "controls" {
 
   component Chip(label, act, w = 43) {
     Box {
-      width:w; height:41; radius:21; align:center; background:glass
+      width:w; height:44; radius:22; align:center; background:glass
       border:0.8; borderColor:edge; ripple:false
       scale:pressed == act ? 0.97 : 1
       animate scale:spring(0.82,440)
@@ -149,69 +237,81 @@ panel "controls" {
       onRelease:pressed = ""
       onTap: {
         haptic()
-        if act == "edit" { editing = !editing; picked = "" }
+        if act == "edit" { editing = !editing; picked = ""; if editing { controlPage = 2 } }
+        else if act == "appearance" { menuProgress = 0; menu = "appearance" }
         else if act == "gallery" { search = ""; menuProgress = 0; menu = "gallery" }
-        else if act == "clear" { notification("clear") }
+        else if act == "clear" {
+          if clearAsk { notification("clear"); clearAsk = false; stack = ""; managing = ""; replying = "" }
+          else { clearAsk = true; clearAt = time }
+        }
         else if act == "access" { notification("open","") }
         else if act == "done" { menu = "" }
         else if act == "launcher" { launcher("settings") }
         else { settings(act) }
       }
-      Text { font:sans; text:label; fill:width; align:center; color:ink; fontSize:label == "+" || label == "⚙" ? 21 : 13; fontWeight:600; maxLines:1 }
+      Text { font:sans; text:label; fill:width; align:center; color:ink; fontSize:label == "+" || label == "×" || label == "⚙" ? 21 : 13; fontWeight:600; maxLines:1 }
     }
   }
 
   component Radio(r, d) {
     Box {
+      scale:pressed == "ui-Radio-" + r.id ? 0.93 : 1
+      animate scale:spring(0.8,540)
+      onPress:pressed = "ui-Radio-" + r.id
+      onRelease:pressed = ""
       size:d; radius:d/2; align:center; border:0.8; borderColor:edge; ripple:false
-      background:r.on == true ? linear(0,0,1,1,[r.tint,alpha(r.tint,0.50)]) : glass
+      background:r.on == true ? linear(0,0,1,1,[r.tint,mix(r.tint,foreground,0.15)]) : glass
       onTap: { haptic(); settings(r.id) }
       onLongPress: { haptic(); if menu == "" { menuProgress = 0; menu = "radios" } }
-      Icon { kind:r.symbol; d:min(24,d*0.52); tint:r.on == null ? quiet : ink }
+      Icon { kind:r.symbol; d:min(24,d*0.52); tint:r.on == true ? background : r.on == null ? quiet : ink }
     }
   }
 
-  component Playback(kind, symbol) {
+  component Playback(kind, large = false) {
     Box {
-      size:min(34,u*0.52); align:center; opacity:hasMedia ? 1 : 0.42; ripple:false
+      scale:pressed == "ui-Playback-" + kind ? 0.93 : 1
+      animate scale:spring(0.8,540)
+      onPress:pressed = "ui-Playback-" + kind
+      onRelease:pressed = ""
+      size:large ? 52 : min(44,u*0.54); align:center; opacity:hasMedia ? 1 : 0.42; ripple:false
       onTap: { if hasMedia || !md.available { media(kind) } }
-      Icon { kind:symbol; d:18 }
+      Icon { kind:kind; d:large ? 30 : 21 }
     }
   }
 
   component Media(expanded = false) {
     Box {
-      width:expanded ? min(board,wide-64) : pair; height:expanded ? pair+78 : pair
+      width:expanded ? min(board,wide-64) : pair; height:expanded ? max(226,pair+90) : pair
       radius:30; clip:true; background:glass; border:0.8; borderColor:edge
       onLongPress: { haptic(); if menu == "" { menuProgress = 0; menu = "media" } }
-      if md.art != null { Image { src:md.art; fill:true; fit:cover; opacity:0.15 } }
+      if !solidCards && md.art != null { Image { src:md.art; fill:true; fit:cover; opacity:0.09 } }
       Column {
         fill:true; padding:expanded ? 16 : 9; gap:4; justify:center
         Row {
           fill:width; align:center
           Box {
-            size:expanded ? 61 : min(42,u*0.57); radius:10; clip:true; align:center; background:glass
+            size:expanded ? 61 : min(48,u*0.53); radius:10; clip:true; align:center; background:glass
             onTap: { if hasMedia || !md.available { media("open") } }
             if md.art != null { Image { src:md.art; fill:true; fit:cover } }
             else { Icon { kind:"♪"; d:20; tint:quiet } }
           }
           Spacer { weight:1 }
-          Box { size:29; align:center; onTap:settings("output"); Icon { kind:"cast"; d:17; tint:quiet } }
+          Box { size:36; radius:18; background:alpha(ink,0.09); align:center; onTap:settings("output"); Icon { kind:"cast"; d:17; tint:quiet } }
         }
         Text { font:sans;
           text:!md.available ? str.uiEnablemediaaccess : (hasMedia ? md.title : str.uiNothingplaying)
-          color:ink; fontSize:expanded ? 17 : 12; fontWeight:600; maxLines:1
+          color:ink; fontSize:expanded ? 18 : 14; fontWeight:600; maxLines:1
           onTap: { if hasMedia || !md.available { media("open") } }
         }
-        if hasMedia { Text { font:sans; text:md.artist ?? md.app ?? ""; color:quiet; fontSize:11; maxLines:1 } }
+        if hasMedia && (expanded || u > 70) { Text { font:sans; text:md.artist ?? md.app ?? ""; color:quiet; fontSize:expanded ? 15 : 12; maxLines:1 } }
         if expanded && md.canSeek && md.duration > 0 {
           Slider { value:md.position; max:md.duration; color:ink; track:edge; onChange:media("seek",value) }
         }
         Row {
           fill:width; gap:0; justify:spaceBetween; align:center
-          Playback { kind:"previous"; symbol:"◂◂" }
-          Playback { kind:"toggle"; symbol:md.playing ? "Ⅱ" : "▶" }
-          Playback { kind:"next"; symbol:"▸▸" }
+          Playback { kind:"previous"; large:expanded }
+          Playback { kind:"toggle"; large:expanded }
+          Playback { kind:"next"; large:expanded }
         }
       }
     }
@@ -233,21 +333,34 @@ panel "controls" {
       onLongPress: { haptic(); menuProgress = 0; menu = audio ? "volume" : "brightness" }
       Canvas {
         let water = height*level/100
-        rect(0,height-water,width,water,fill:linear(0,height-water,0,height,[mix("#f2f7ff",accent,0.06),mix("#c8d6ed",accent,0.12)]))
+        rect(0,height-water,width,water,fill:linear(0,height-water,0,height,[mix(foreground,accent,0.18),accent]))
+      }
+      Box {
+        fill:true; padding:[0,u*0.24,0,0]; align:top
+        Text {
+          text:!audio && m.brightness == null ? "–" : str(round(level))+"%"
+          font:sans; fontSize:13; fontWeight:600; align:center
+          color:level > 82 ? background : ink
+        }
       }
       Box {
         fill:true; padding:[0,0,0,u*0.24]; align:bottom
-        Icon { kind:audio ? (level == 0 ? "mute" : "speaker") : "sun"; d:min(24,u*0.42); tint:level*pair/100 > u*0.52 ? "#344258" : ink }
+        Icon { kind:audio ? (level == 0 ? "mute" : "speaker") : "sun"; d:min(24,u*0.42); tint:level*pair/100 > u*0.52 ? background : ink }
       }
     }
   }
 
   component Shortcut(t) {
     let selected = picked == t.id
+    let enabledTool = (t.id == "torch" && m.torch) || (t.id == "battery" && m.saver)
     Box {
+      scale:pressed == "ui-Shortcut-" + t.id ? 0.93 : 1
+      animate scale:spring(0.8,540)
+      onPress:pressed = "ui-Shortcut-" + t.id
+      onRelease:pressed = ""
       size:u; radius:u/2; align:center; ripple:false; border:0.8
       borderColor:selected ? ink : edge
-      background:selected ? alpha(radioBlue,0.58) : ((t.id == "torch" && m.torch || t.id == "battery" && m.saver) ? alpha(amber,0.63) : glass)
+      background:selected ? activeRadio : enabledTool ? amber : glass
       onTap: {
         haptic()
         if editing {
@@ -263,7 +376,7 @@ panel "controls" {
         else { settings(t.id) }
       }
       onLongPress: { if !editing && t.id == "torch" { haptic(); if menu == "" { menuProgress = 0; menu = "torch" } } }
-      Icon { kind:t.symbol; d:min(26,u*0.55) }
+      Icon { kind:t.symbol; d:min(26,u*0.55); tint:selected || enabledTool ? background : ink }
       if editing {
         Box {
           fill:true; align:center
@@ -274,8 +387,8 @@ panel "controls" {
           }
           onDragEnd: {
             let pos = indexOf(map(installed,item => item.id),t.id)
-            let columns = page == 0 && pos < 2 ? 2 : 4
-            let rowStart = page == 0 ? (pos < 2 ? 0 : 2) : floor(pos/4)*4
+            let columns = controlPage == 0 && pos < 2 ? 2 : 4
+            let rowStart = controlPage == 0 ? (pos < 2 ? 0 : 2) : floor(pos/4)*4
             let target = rowStart+clamp(pos-rowStart+round(shortcutX/(u+gap)),0,columns-1)
             if target != pos && target < len(installed) {
               let other = installed[target].id
@@ -288,7 +401,7 @@ panel "controls" {
         Box {
           fill:true; align:topEnd
           Box {
-            size:23; radius:12; align:center; background:"#52617a"
+            size:23; radius:12; align:center; background:mix(background,foreground,0.24)
             onTap: { tools = filter(tools,id => id != t.id); if selected { picked = "" } }
             Text { font:sans; text:"−"; fill:width; align:center; color:ink; fontSize:16 }
           }
@@ -299,55 +412,79 @@ panel "controls" {
 
   component Notice(j, group = "", total = 1, order = 0) {
     let progress = clamp(reveal*1.35-min(order,4)*0.085,0,1)
-    let entering = order > 0 ? 1-pow(1-progress,3) : 1
+    let entering = gentle || order == 0 ? 1 : 1-pow(1-progress,3)
+    let opened = managing == j.key
     Column {
-      fill:width; gap:6; padding:[13,11]; radius:22; background:glass; border:0.8; borderColor:edge
-      offset:[dragKey == j.key ? dragX : 0,-20*(1-entering)]
+      fill:width; gap:9; padding:13; radius:26; background:card; frost:solidCards ? 0 : 20
+      border:0.7; borderColor:edge
+      offset:[dragKey == j.key ? max(-64,dragX) : 0,-16*(1-entering)]
       opacity:entering
-      animate offset:spring(0.85,390)
+      animate offset:spring(0.9,610)
       drag:horizontal
-      onDrag: {
-        if total > 1 || !j.clearable { dxPanel = clamp(dxPanel+dx,-wide,0) }
-        else { dragKey = j.key; dragX = min(0,dragX+dx) }
-      }
+      onDrag: { dragKey = j.key; dragX = clamp(dragX+dx,-wide,0); dxPanel = min(0,dragX+64) }
       onDragEnd: {
-        if total > 1 || !j.clearable {
-          if dxPanel < -wide*0.26 || (dxPanel < -18 && vx < -760) { panelIndex = 0 }
-          dxPanel = 0
-        } else if dragKey == j.key && (dragX < -wide*0.26 || (dragX < -15 && vx < -850)) { notification("dismiss",j.key) }
-        dragKey = ""; dragX = 0
+        if dragX < -wide*0.32 { panelIndex = 0 }
+        else if dragX < -38 || (dragX < -12 && vx < -480) {
+          if total > 1 { stack = group; reveal = 0 }
+          else { managing = opened ? "" : j.key; replying = ""; haptic() }
+        }
+        dragKey = ""; dragX = 0; dxPanel = 0
       }
       Row {
-        fill:width; gap:8; align:center; ripple:false
-        onTap: { if total > 1 { reveal = 0; stack = group } else { notification("open",j.key) } }
-        onLongPress: { haptic(); managing = managing == j.key ? "" : j.key }
-        Image { src:j.icon; size:22; label:j.app }
-        Text { font:sans; text:j.app; color:quiet; fontSize:12; weight:1; maxLines:1 }
-        Text { font:sans; text:(total > 1 ? str(total)+" · " : "")+fmtAgo(j.time,now); color:quiet; fontSize:11 }
-      }
-      Column {
-        fill:width; gap:2; ripple:false
-        onTap: { if total > 1 { reveal = 0; stack = group } else { notification("open",j.key) } }
-        onLongPress: { haptic(); managing = managing == j.key ? "" : j.key }
-        if j.title != "" { Text { font:sans; text:j.title; color:ink; fontSize:14; fontWeight:600; maxLines:2 } }
-        if j.text != "" { Text { font:sans; text:j.text; color:ink; fontSize:13; maxLines:3 } }
-      }
-      if managing == j.key {
-        Flow {
-          gap:10
-          if j.clearable {
-            Text { font:sans; text:str.uiSnoozeh; color:quiet; onTap:notification("snooze",j.key,3600) }
-            Text { font:sans; text:str.uiDismiss; color:quiet; onTap:notification("dismiss",j.key) }
+        fill:width; gap:11; align:center; ripple:false
+        onTap:{
+          if total > 1 { stack = group; reveal = 0; managing = ""; replying = "" }
+          else if opened { managing = ""; replying = "" }
+          else { notification("open",j.key) }
+        }
+        onLongPress:{
+          haptic()
+          if total > 1 { stack = group; reveal = 0 }
+          managing = opened ? "" : j.key; replying = ""
+        }
+        Box {
+          size:40; radius:10; clip:true; background:alpha(ink,0.10); align:center
+          if j.icon != null { Image { src:j.icon; size:40; scale:1.22; label:j.app } }
+          else { Icon { kind:"bell"; d:20 } }
+        }
+        Column {
+          weight:1; gap:2
+          Row {
+            fill:width; align:center; gap:5
+            Text { font:sans; text:j.app; color:ink; fontWeight:700; fontSize:15; weight:1; maxLines:1 }
+            if total > 1 {
+              Box { size:22; radius:11; background:alpha(accent,0.22); align:center
+                Text { text:str(total); align:center; font:sans; fontWeight:700; fontSize:12; color:ink }
+              }
+            }
+            Text { font:sans; text:fmtAgo(j.time,now); color:quiet; fontSize:12; maxLines:1 }
           }
-          for a,i in j.actions ?? [] {
-            Text { font:sans;
-              text:a.title; color:ink
+          if hideDetails { Text { font:sans; text:dutch ? "Melding" : "Notification"; color:quiet; fontSize:14 } }
+          if !hideDetails && (j.title ?? "") != "" && j.title != j.app {
+            Text { font:sans; text:j.title; color:ink; fontSize:15; fontWeight:600; maxLines:opened ? 5 : 1 }
+          }
+          if !hideDetails && (j.text ?? "") != "" {
+            Text { font:sans; text:j.text; color:ink; fontSize:15; maxLines:opened ? 14 : 2 }
+          }
+        }
+      }
+      if opened {
+        Spacer { fill:width; height:0.7; background:edge }
+        Flow {
+          gap:6
+          if j.clearable {
+            Text { font:sans; text:str.uiSnoozeh; color:ink; padding:[12,11]; background:alpha(ink,0.10); radius:20; onTap:{ notification("snooze",j.key,3600); managing = ""; replying = "" } }
+            Text { font:sans; text:str.uiDismiss; color:ink; padding:[12,11]; background:alpha(red,0.32); radius:20; onTap:{ notification("dismiss",j.key); managing = ""; replying = "" } }
+          }
+          for a,i in hideDetails ? [] : (j.actions ?? []) {
+            Text { font:sans; text:a.title; color:ink; padding:[12,11]; radius:20; background:alpha(accent,0.18)
               onTap: { if a.reply { replying = j.key } else { notification("action",j.key,i) } }
             }
           }
+          Text { font:sans; text:str.uiDone; color:ink; padding:[12,11]; onTap:{ managing = ""; replying = "" } }
         }
-        if replying == j.key {
-          Input { fill:width; placeholder:str.uiReply; color:ink; focus:true; clear:true; onSubmit:{ notification("reply",j.key,value); replying = "" } }
+        if replying == j.key && !hideDetails {
+          Input { fill:width; placeholder:str.uiReply; font:sans; color:ink; focus:true; clear:true; onSubmit:{ if trim(value) != "" { notification("reply",j.key,value); replying = ""; managing = "" } } }
         }
       }
     }
@@ -355,27 +492,83 @@ panel "controls" {
 
   component Handle(target) {
     Box {
-      fill:width; height:44; align:center; drag:vertical; ripple:false
+      fill:width; height:46; align:center; drag:vertical; ripple:false
       onTap: { if !editing { panelIndex = target } }
       onDrag: { }
-      onDragEnd: { if vy < -155 { editing = false; page = 0; panelIndex = 0; close() } }
-      Canvas {
-        size:22
-        path(target == 0 ? [[8,5],[14,11],[8,17]] : [[14,5],[8,11],[14,17]],stroke:quiet,width:1.75,cap:round)
+      onDragEnd: { if vy < -155 { editing = false; controlPage = 0; panelIndex = 0; close() } }
+      Row {
+        height:38; gap:8; padding:[15,0]; radius:19; align:center; background:glass; border:0.6; borderColor:edge
+        Icon { kind:target == 0 ? "sliders" : "bell"; d:17; tint:ink }
+        Text { text:target == 0 ? (dutch ? "Bedieningspaneel" : "Control Center") : str.uiNotifications; font:sans; fontSize:13; fontWeight:600; color:ink }
+        if target == 1 && noticeCount > 0 {
+          Box { size:22; radius:11; align:center; background:accent
+            Text { text:noticeCount > 99 ? "99+" : str(noticeCount); color:background; font:sans; fontSize:11; fontWeight:700; align:center }
+          }
+        }
       }
     }
   }
+
+  component Listening() {
+    let artSize = max(80,min(board-66,room-326))
+    let elapsed = max(0,min(md.position ?? 0,md.duration ?? 0))
+    let left = max(0,(md.duration ?? 0)-elapsed)
+    Column {
+      width:board; gap:12; align:center
+      Box {
+        size:artSize; radius:min(32,artSize*0.16); clip:true; align:center; background:card
+        border:0.8; borderColor:edge
+        scale:md.playing || gentle ? 1 : 0.94
+        animate scale:spring(0.9,330)
+        onTap:media("open")
+        if md.art != null { Image { src:md.art; fill:true; fit:cover } }
+        else { Icon { kind:"music"; d:52; tint:accent } }
+      }
+      Column {
+        fill:width; gap:6; radius:30; padding:16; background:card; border:0.8; borderColor:edge
+        Row {
+          fill:width; align:center
+          Column {
+            weight:1; gap:3; onTap:media("open")
+            Text { text:!md.available ? str.uiEnablemediaaccess : (hasMedia ? md.title : str.uiNothingplaying); font:sans; fontWeight:700; fontSize:19; color:ink; maxLines:1 }
+            if hasMedia { Text { text:md.artist ?? md.app ?? ""; font:sans; fontSize:15; color:quiet; maxLines:1 } }
+          }
+          Box { size:44; radius:22; align:center; background:alpha(ink,0.11); onTap:settings("output"); Icon { kind:"cast"; d:21 } }
+        }
+        if md.duration > 0 && md.canSeek {
+          Slider { value:elapsed; max:md.duration; color:accent; track:edge; onChange:media("seek",value) }
+          Row {
+            fill:width
+            Text { text:str(floor(elapsed/60))+":"+pad(floor(elapsed%60),2,"0"); font:sans; fontSize:12; color:quiet; weight:1 }
+            Text { text:"−"+str(floor(left/60))+":"+pad(floor(left%60),2,"0"); font:sans; fontSize:12; color:quiet }
+          }
+        }
+        Row {
+          fill:width; justify:spaceEvenly; align:center
+          for action in ["previous","toggle","next"] { Playback { kind:action; large:true } }
+        }
+        Row {
+          fill:width; align:center
+          Icon { kind:v.muted ? "mute" : "speaker"; d:19 }
+          Slider { weight:1; value:v.muted ? 0 : v.level; step:100/max(1,v.steps ?? 15); live:true; color:ink; track:edge; onChange:volume(value) }
+          Text { text:str(v.muted ? 0 : v.level ?? 0)+"%"; font:sans; fontSize:12; color:quiet }
+        }
+      }
+    }
+  }
+
   Box {
     fill:true; clip:true
-    Box { fill:true; background:alpha(veil,0.17) }
+    opacity:0.18+0.82*arrival
+    offset:[0,gentle ? 0 : -38*(1-arrival)]
+    Box { fill:true; background:linear(0,0,0,0.24,[transparent,alpha(veil,0.24)]) }
     Box {
-      fill:true; frost:31; background:alpha(veil,0.30)
+      fill:true; background:linear(0,0,0,0.26,[transparent,alpha(veil,0.10)])
       opacity:clamp(1-panelIndex-dxPanel/wide,0,1)
       animate opacity:tween(160ms,"ease")
     }
     Box {
-      fill:true; offset:[panelIndex*wide+dxPanel,0]
-      animate offset:spring(0.88,360)
+      fill:true
       drag:horizontal
       onDrag: { if !editing && menu == "" { dxPanel = clamp(dxPanel+dx,-panelIndex*wide,(1-panelIndex)*wide) } }
       onDragEnd: {
@@ -385,52 +578,92 @@ panel "controls" {
       }
 
       Column {
-        width:wide; fill:height; offset:[-wide,0]; padding:[20,8,20,0]; gap:8
+        width:wide; fill:height; offset:[(panelIndex-1)*wide+dxPanel,0]; animate offset:spring(0.9,610); padding:[16,8,16,0]; gap:8
+        Column {
+          fill:width; align:center; gap:0; padding:[0,compact ? 0 : 14,0,compact ? 0 : 8]
+          Text { font:sans; text:capitalize(fmtTime(now,str.uiEEEEMMMMd)); align:center; color:ink; fontSize:compact ? 15 : 19; fontWeight:600 }
+          if !compact {
+            Text { font:sans; text:fmtTime(now,"HH:mm"); color:ink; align:center; fontSize:min(88,wide*0.215); fontWeight:600; letterSpacing:-3 }
+          }
+        }
+        if hasMedia && !compact && !countOnly && !hideDetails {
+          Row {
+            fill:width; height:76; padding:[12,10]; align:center; gap:10; radius:26
+            background:card; border:0.7; borderColor:edge; frost:solidCards ? 0 : 20
+            Box {
+              size:50; radius:12; clip:true; background:alpha(ink,0.12); align:center; onTap:media("open")
+              if md.art != null { Image { src:md.art; fill:true; fit:cover } }
+              else { Icon { kind:"music"; d:24; tint:accent } }
+            }
+            Column {
+              weight:1; gap:3; onTap:media("open")
+              Text { text:md.title; font:sans; fontSize:16; color:ink; fontWeight:600; maxLines:1 }
+              Text { text:md.artist ?? md.app ?? ""; font:sans; fontSize:14; color:quiet; maxLines:1 }
+            }
+            Row {
+              gap:0; align:center
+              Playback { kind:"toggle" }
+              if wide > 360 { Playback { kind:"next" } }
+            }
+          }
+        }
         Row {
-          fill:width; align:center
-          Text { font:sans; text:sim.carrier ?? ""; color:quiet; fontSize:12; weight:1 }
-          if bat.level != null {
-            Text { font:sans; text:str(bat.level)+"%"; color:ink; fontSize:12 }
-            Icon { kind:"battery"; d:19 }
+          fill:width; align:center; gap:6
+          Text { font:sans; text:str.uiNotifications; color:ink; fontSize:wide < 370 ? 20 : 24; fontWeight:700; weight:1; maxLines:1 }
+          Box {
+            size:44; radius:22; align:center; background:glass; border:0.7; borderColor:edge
+            onTap:{ menuProgress = 0; menu = "layout"; clearAsk = false }
+            Icon { kind:"sliders"; d:20 }
+          }
+          if canClear && !countOnly {
+            Chip { label:clearAsk ? (dutch ? "Wis alles" : "Clear all") : "×"; act:"clear"; w:clearAsk ? 86 : 44 }
           }
         }
         Column {
-          fill:width; align:center; gap:0; padding:[0,12,0,10]
-          drag:horizontal
-          onDrag:dxPanel = clamp(dxPanel+dx,-wide,0)
-          onDragEnd: {
-            if dxPanel < -wide*0.26 || (dxPanel < -18 && vx < -760) { panelIndex = 0 }
-            dxPanel = 0
-          }
-          Text { font:sans; text:fmtTime(now,str.uiEEEEMMMMd); color:ink; fontSize:15; fontWeight:500 }
-          Text { font:sans; text:fmtTime(now,"HH:mm"); color:ink; fontSize:67; fontWeight:300; letterSpacing:-4 }
-        }
-        Row {
-          fill:width; align:center
-          Text { font:sans; text:str.uiNotifications; color:ink; fontSize:22; fontWeight:600; weight:1 }
-          if count(n.items ?? [],j => j.clearable) > 0 { Chip { label:str.uiClear; act:"clear"; w:61 } }
-        }
-        Column {
-          fill:width; weight:1; scroll:true; gap:9
-          drag:horizontal
-          onDrag:dxPanel = clamp(dxPanel+dx,-wide,0)
-          onDragEnd: {
-            if dxPanel < -wide*0.26 || (dxPanel < -18 && vx < -760) { panelIndex = 0 }
-            dxPanel = 0
-          }
-          if !n.available { Chip { label:str.uiAllownotificationaccess; act:"access"; w:202 } }
-          else if len(keys(groups)) == 0 { Text { font:sans; text:str.uiNorecentnotifications; fill:width; align:center; color:quiet; padding:16 } }
-          for k in unique(map(n.items ?? [],j => j.package + "/" + (j.profile ?? ""))) key k {
-            let items = get(groups,k,[])
-            if len(items) > 1 && stack != k {
+          fill:width; weight:1; scroll:true; gap:10
+          if !n.available || noticeCount == 0 || countOnly {
+            Column {
+              fill:width; radius:28; padding:[14,24]; gap:10; background:card; border:0.7; borderColor:edge; align:center
               Box {
-                fill:width; padding:[0,0,0,6]; align:bottom
-                Box { width:wide-58; height:8; radius:4; offset:[0,6]; background:glass; border:0.7; borderColor:edge }
-                Notice { j:first(items); group:k; total:len(items) }
+                size:54; radius:27; align:center; background:alpha(accent,0.15)
+                if n.available && noticeCount > 0 {
+                  Text { text:str(noticeCount); font:sans; align:center; fontSize:22; fontWeight:700; color:accent }
+                } else { Icon { kind:"bell"; d:27; tint:accent } }
               }
-            } else {
-              if len(items) > 1 { Text { font:sans; text:str.uiCollapse+first(items).app; color:quiet; fontSize:12; padding:5; onTap:stack = "" } }
-              for item,i in items key item.key { Notice { j:item; order:stack == k ? i : 0 } }
+              if !n.available { Chip { label:str.uiAllownotificationaccess; act:"access"; w:225 } }
+              else if noticeCount == 0 { Text { font:sans; text:str.uiNorecentnotifications; align:center; color:ink; fontWeight:600; fontSize:16 } }
+              else {
+                Text {
+                  text:dutch ? "Toon meldingen" : "Show notifications"; font:sans; fontSize:16; color:ink; align:center; padding:[16,12]; radius:22; background:alpha(ink,0.12)
+                  onTap:{ countOpen = true; reveal = 0 }
+                }
+              }
+            }
+          } else if noticeMode == 1 {
+            for j in n.items ?? [] key j.key { Notice { j:j } }
+          } else {
+            if noticeMode == 2 {
+              Text { text:dutch ? "Alleen aantal" : "Show count"; font:sans; padding:10; color:ink; onTap:countOpen = false }
+            }
+            for k in unique(map(n.items ?? [],j => j.package + "/" + (j.profile ?? ""))) key k {
+              let items = get(groups,k,[])
+              if len(items) > 1 && stack != k {
+                Box {
+                  fill:width; padding:[0,0,0,10]; align:bottom
+                  if len(items) > 2 { Box { width:wide-80; height:18; radius:9; offset:[0,10]; background:alpha(ink,0.13) } }
+                  Box { width:wide-56; height:22; radius:11; offset:[0,5]; background:alpha(ink,0.21) }
+                  Notice { j:first(items); group:k; total:len(items) }
+                }
+              } else {
+                if len(items) > 1 {
+                  Row {
+                    fill:width; align:center; height:44; onTap:{ stack = ""; managing = ""; replying = "" }
+                    Text { text:first(items).app; font:sans; fontWeight:600; fontSize:17; color:ink; weight:1; maxLines:1 }
+                    Text { text:dutch ? "Klap in" : "Show less"; font:sans; fontSize:13; color:ink; padding:[12,8]; radius:18; background:glass }
+                  }
+                }
+                for item,i in items key item.key { Notice { j:item; order:stack == k ? i : 0 } }
+              }
             }
           }
         }
@@ -438,113 +671,169 @@ panel "controls" {
       }
 
       Column {
-        width:wide; fill:height; align:center; gap:10; padding:[0,8,0,0]
-        Row {
-          width:board; align:center; gap:6
-          Chip { label:editing ? str.uiDone : "+"; act:"edit"; w:editing ? 60 : 42 }
-          Spacer { weight:1 }
-          if m.wifi == true { Icon { kind:"wifi"; d:17 } }
-          if sim.present { Icon { kind:"cell"; d:16 } }
-          if bat.level != null {
-            Icon { kind:"battery"; d:19; tint:bat.charging ? "#8de3ba" : ink }
-            Text { font:sans; text:str(bat.level)+"%"; color:ink; fontSize:12 }
+        offset:[panelIndex*wide+dxPanel,0]; animate offset:spring(0.9,610)
+        width:wide; fill:height; align:center; gap:10; padding:[0,groupTop,0,0]
+        if editing {
+          Row {
+            width:board; align:center; gap:6
+            Chip { label:str.uiDone; act:"edit"; w:60 }
+            Spacer { weight:1 }
+            Chip { label:str.uiAddcontrols; act:"gallery"; w:101 }
           }
-          if editing { Chip { label:str.uiAddcontrols; act:"gallery"; w:101 } }
-          else { Chip { label:"⚙"; act:"launcher"; w:42 } }
         }
 
         Box {
-          fill:width; weight:1; align:top; clip:true
-          Column {
-            width:board; fill:height; gap:gap; align:center
-            drag:vertical
-            offset:[0,dyPage]; animate offset:spring(0.87,350)
-            onDrag: { if !editing && menu == "" { dyPage = clamp(dyPage+dy,page == 2 ? -40 : -115,page == 0 ? 40 : 115) } }
-            onDragEnd: {
-              if dyPage < -62 || (dyPage < -16 && vy < -680) { page = min(2,page+1) }
-              else if dyPage > 62 || (dyPage > 16 && vy > 680) { page = max(0,page-1) }
-              dyPage = 0
+          fill:width; weight:1; align:top; clip:true; padding:[0,0,22,0]
+          drag:vertical
+          onDrag: {
+            if !editing && menu == "" {
+              dyPage = clamp(dyPage+dy,-pitch,pitch)
+              pagePosition = clamp(pagePosition-dy/pitch,max(0,controlPage-1),min(3,controlPage+1))
             }
-            if page == 0 {
-              Row {
-                gap:gap
-                Box {
-                  size:pair; radius:30; align:center; background:glass; border:0.8; borderColor:edge
-                  onLongPress: { haptic(); if menu == "" { menuProgress = 0; menu = "radios" } }
-                  Column {
-                    align:center; gap:6
-                    for row in chunk(filter(radios,r => r.id != "data" || sim.available),2) {
-                      Row { gap:6; for r in row { Radio { r:r; d:min(49,u*0.73) } } }
+          }
+          onDragEnd: {
+            pageStart = pagePosition
+            glide = 0
+            if dyPage < -62 || (dyPage < -16 && vy < -680) { controlPage = min(3,controlPage+1) }
+            else if dyPage > 62 || (dyPage > 16 && vy > 680) { controlPage = max(0,controlPage-1) }
+            dyPage = 0
+          }
+          for pg in [0,1,2,3] key pg {
+            if abs(pg-position) < 1 {
+              Column {
+                width:board; fill:height; gap:gap; align:center; scroll:room < 340
+                offset:[0,(pg-position)*pitch]
+                opacity:gentle ? 1 : 1-0.42*abs(pg-position)
+                if pg == 0 {
+                  Row {
+                    gap:gap
+                    Box {
+                      size:pair; radius:30; align:center; background:glass; border:0.8; borderColor:edge
+                      onLongPress: { haptic(); if menu == "" { menuProgress = 0; menu = "radios" } }
+                      Column {
+                        align:center; gap:6
+                        for row in chunk(filter(radios,r => r.id != "data" || sim.available),2) {
+                          Row { gap:6; for r in row { Radio { r:r; d:min(60,u*0.72) } } }
+                        }
+                        Text { font:sans; text:str.uiConnections; width:pair; align:center; color:quiet; fontSize:11; onTap:{ menuProgress = 0; menu = "radios" } }
+                      }
                     }
-                    Text { font:sans; text:str.uiConnections; width:pair; align:center; color:quiet; fontSize:11; onTap:{ menuProgress = 0; menu = "radios" } }
+                    Media { }
                   }
-                }
-                Media { }
-              }
-              Row {
-                gap:gap; align:top
-                Column {
-                  width:pair; gap:gap
-                  Box {
-                    width:pair; height:u; radius:u/2; align:center
-                    background:m.dnd ? linear(0,0,1,1,["#776cd5","#4f498d"]) : glass
-                    border:0.8; borderColor:edge; ripple:false
-                    onTap: { haptic(); dnd("toggle") }
-                    onLongPress: { haptic(); if menu == "" { menuProgress = 0; menu = "focus" } }
+                  Row {
+                    gap:gap; align:top
+                    Column {
+                      width:pair; gap:gap
+                      Box {
+                        width:pair; height:u; radius:u/2; align:center
+                        background:m.dnd ? linear(0,0,1,1,[accent,mix(accent,foreground,0.18)]) : glass
+                        border:0.8; borderColor:edge; ripple:false
+                        onTap: { haptic(); dnd("toggle") }
+                        onLongPress: { haptic(); if menu == "" { menuProgress = 0; menu = "focus" } }
+                        Row {
+                          gap:5; align:center
+                          Icon { kind:"☾"; d:22; tint:m.dnd ? background : ink }
+                          Column {
+                            gap:0
+                            Text { font:sans; text:"Focus"; color:m.dnd ? background : ink; fontSize:15; fontWeight:600 }
+                            Text { font:sans; text:m.dnd ? str.uiOn : str.uiOff; color:m.dnd ? background : quiet; fontSize:12 }
+                          }
+                          Text { font:sans; text:"⌄"; color:m.dnd ? background : quiet; onTap:{ menuProgress = 0; menu = "focus" } }
+                        }
+                      }
+                      Row { gap:gap; for t in take(installed,2) key t.id { Shortcut { t:t } } }
+                    }
+                    Level { audio:false }
+                    Level { audio:true }
+                  }
+                  Row { width:board; gap:gap; for t in take(drop(installed,2),4) key t.id { Shortcut { t:t } } }
+                  if alarmRoom {
                     Row {
-                      gap:5; align:center
-                      Icon { kind:"☾"; d:22 }
-                      Text { font:sans; text:"Focus"; color:ink; fontSize:13; fontWeight:600 }
-                      Text { font:sans; text:"⌄"; color:quiet; onTap:{ menuProgress = 0; menu = "focus" } }
+                      width:board; height:54; radius:27; background:card; padding:[16,0]; align:center; gap:10
+                      onTap:{ if alarm.app != null { androidApp(alarm.app) } }
+                      Icon { kind:"clock"; d:21; tint:accent }
+                      Text { text:str.uiNextalarm+fmtTime(alarm.time,"EEE"); font:sans; color:ink; weight:1; maxLines:1 }
+                      Text { text:fmtTime(alarm.time,"HH:mm"); font:sans; fontSize:18; fontWeight:600; color:ink }
                     }
                   }
-                  Row { gap:gap; for t in take(installed,2) key t.id { Shortcut { t:t } } }
+                } else if pg == 1 {
+                  if room >= 410 { Listening { } }
+                  else { Media { expanded:true } }
+                } else if pg == 2 {
+                  Text { font:sans; text:str.uiUtilities; color:ink; fontSize:24; fontWeight:700; align:center; fill:width }
+                  if alarm.set && !compact {
+                    Text {
+                      font:sans; text:str.uiNextalarm+fmtTime(alarm.time,"EEE HH:mm")
+                      fill:width; align:center; color:quiet; padding:9
+                      onTap: { if alarm.app != null { androidApp(alarm.app) } }
+                    }
+                  }
+                  for row in chunk(installed,4) {
+                    Row {
+                      width:board; gap:gap
+                      for t in row key t.id {
+                        Column {
+                          width:u; align:center; gap:6
+                          Shortcut { t:t }
+                          if !compact { Text { text:t.name; font:sans; fontSize:12; maxLines:2; minLines:2; color:ink; align:center } }
+                        }
+                      }
+                    }
+                  }
+                  if len(installed) == 0 { Chip { label:str.uiAddcontrols; act:"gallery"; w:150 } }
+                } else {
+                  Text { font:sans; text:str.uiConnections; color:ink; fontSize:24; fontWeight:700; align:center; fill:width }
+                  for r in filter(radios,r => r.id != "data" || sim.available) {
+                    Row {
+                      width:board; align:center; padding:[12,compact ? 5 : 12]; gap:12; radius:compact ? 26 : 34
+                      background:card; border:0.7; borderColor:edge
+                      onTap:settings(r.id)
+                      Radio { r:r; d:compact ? 40 : 52 }
+                      Column {
+                        weight:1; gap:1
+                        Text { text:r.name; font:sans; fontSize:16; fontWeight:600; color:ink; maxLines:1 }
+                        Text { text:r.on == null ? str.uiUnknown : r.on ? str.uiOn : str.uiOff; font:sans; color:r.on == true ? accent : quiet; fontSize:13 }
+                      }
+                      Text { text:"›"; font:sans; fontSize:24; color:quiet }
+                    }
+                  }
+                  if !compact { Chip { label:str.uiInternetsettings; act:"internet"; w:175 } }
                 }
-                Level { audio:false }
-                Level { audio:true }
-              }
-              Row { width:board; gap:gap; for t in take(drop(installed,2),4) key t.id { Shortcut { t:t } } }
-            } else if page == 1 {
-              Media { expanded:true }
-              Row { gap:gap; Chip { label:str.uiAudiooutput; act:"output"; w:114 }; Chip { label:str.uiSound; act:"sound"; w:80 } }
-            } else {
-              Text { font:sans; text:str.uiUtilities; color:ink; fontSize:22; fontWeight:600 }
-              if alarm.set {
-                Text {
-                  font:sans; text:str.uiNextalarm+fmtTime(alarm.time,"EEE HH:mm")
-                  fill:width; align:center; color:quiet; padding:6
-                  onTap: { if alarm.app != null { androidApp(alarm.app) } }
-                }
-              }
-              for row in chunk(installed,4) {
-                Row { width:board; gap:gap; for t in row key t.id { Shortcut { t:t } } }
               }
             }
           }
           Box {
-            fill:true; align:end; padding:[0,0,2,0]
+            fill:true; align:end; offset:[20,0]
             Column {
-              width:22; gap:2; align:center; drag:vertical
-              onDrag:page = clamp(floor(y/31),0,2)
-              for symbol,i in ["✦","♪","⋮"] {
+              width:34; gap:2; align:center; drag:vertical
+              onDrag:{ if !editing { controlPage = clamp(floor(y/46),0,3) } }
+              for symbol,i in ["heart","music","sliders","wifi"] key i {
                 Box {
-                  width:21; height:29; align:center; ripple:false
-                  onTap:page = i
-                  if page == i { Spacer { width:19; height:25; radius:10; background:glass } }
-                  Text { font:sans; text:symbol; fill:width; align:center; color:page == i ? ink : quiet; fontSize:14 }
+                  width:34; height:44; align:center; ripple:false
+                  onTap:{ if !editing && controlPage != i { haptic(); controlPage = i } }
+                  if i == 0 { Spacer { width:30; height:40; radius:15; background:alpha(ink,0.17); offset:[0,position*46] } }
+                  Icon { kind:symbol; tint:controlPage == i ? accent : quiet; d:controlPage == i ? 19 : 16 }
                 }
               }
             }
           }
         }
 
+        if !editing {
+          Row {
+            gap:12; align:center
+            Chip { label:"+"; act:"edit"; w:44 }
+            Chip { label:"Aa"; act:"appearance"; w:44 }
+            Chip { label:"⚙"; act:"launcher"; w:44 }
+          }
+        }
         Handle { target:1 }
       }
     }
 
     if menu != "" {
       Box {
-        fill:true; background:alpha(mix("#101726",veil,0.35),0.48*menuEase); ripple:false
+        fill:true; background:alpha(veil,0.48*menuEase); ripple:false
         onTap:{ menu = ""; search = "" }
       }
       Box {
@@ -553,21 +842,53 @@ panel "controls" {
           width:min(wide-36,390); gap:10; padding:15; radius:28; background:sheet; border:0.8; borderColor:edge
           onTap:{ }; ripple:false
           opacity:menuEase
-          scale:0.12+0.88*menuEase
-          offset:[menuOrigin[0]*(1-menuEase),menuOrigin[1]*(1-menuEase)]
+          scale:gentle ? 1 : 0.38+0.62*menuEase
+          offset:gentle ? [0,0] : [menuOrigin[0]*(1-menuEase),menuOrigin[1]*(1-menuEase)]
           Row {
             fill:width; align:center
             Text { font:sans;
-              text:get({radios:str.uiConnections,focus:"Focus",gallery:str.uiAddcontrols,volume:"Volume",brightness:str.uiBrightness,media:str.uiNowplaying,torch:str.uiFlashlight},menu,"")
+              text:get({layout:str.uiNotifications,appearance:lang() == "nl" ? "Weergave" : "Appearance",radios:str.uiConnections,focus:"Focus",gallery:str.uiAddcontrols,volume:"Volume",brightness:str.uiBrightness,media:str.uiNowplaying,torch:str.uiFlashlight},menu,"")
               color:ink; fontSize:19; fontWeight:600; weight:1
             }
             Chip { label:str.uiDone; act:"done"; w:59 }
           }
-          if menu == "radios" {
+          if menu == "layout" {
+            for label,i in (dutch ? ["Stapels","Lijst","Aantal"] : ["Stack","List","Count"]) key i {
+              Row {
+                height:52; fill:width; align:center; gap:10; padding:[10,0]; radius:19
+                background:noticeMode == i ? alpha(accent,0.16) : transparent
+                onTap:{ haptic(); noticeMode = i; countOpen = false; stack = ""; managing = ""; replying = ""; menu = "" }
+                Text { text:label; font:sans; fontSize:17; color:ink; weight:1 }
+                if noticeMode == i { Text { text:"✓"; color:accent; font:sans; fontSize:20 } }
+              }
+            }
+          } else if menu == "appearance" {
+            for option in [
+              {id:"cards",title:lang() == "nl" ? "Meer contrast" : "Increase contrast",enabled:solidCards},
+              {id:"motion",title:lang() == "nl" ? "Minder beweging" : "Reduce motion",enabled:gentle},
+              {id:"privacy",title:lang() == "nl" ? "Meldingstekst verbergen" : "Hide notification text",enabled:hideDetails}
+            ] {
+              Row {
+                height:52; fill:width; align:center; gap:8; padding:[8,0]
+                onTap:{
+                  haptic()
+                  if option.id == "cards" { solidCards = !solidCards }
+                  else if option.id == "motion" { gentle = !gentle }
+                  else { hideDetails = !hideDetails; managing = ""; replying = "" }
+                }
+                Text { text:option.title; weight:1; font:sans; fontSize:16; color:ink; maxLines:2 }
+                Box {
+                  width:50; height:30; radius:15; padding:3; align:center
+                  background:option.enabled ? accent : mix(surface,foreground,0.25)
+                  Box { size:24; radius:12; background:option.enabled ? background : foreground; offset:[option.enabled ? 10 : -10,0]; animate offset:tween(145ms,"ease") }
+                }
+              }
+            }
+          } else if menu == "radios" {
             for r in filter(radios,r => r.id != "data" || sim.available) {
               Row {
                 fill:width; align:center
-                Radio { r:r; d:39 }
+                Radio { r:r; d:44 }
                 Text { font:sans; text:r.name; color:ink; weight:1; onTap:settings(r.id) }
                 Text { font:sans; text:r.on == null ? str.uiUnknown : (r.on ? str.uiOn : str.uiOff); color:quiet; fontSize:12 }
               }
@@ -584,9 +905,9 @@ panel "controls" {
             }
           } else if menu == "volume" {
             Slider { value:v.muted ? 0 : v.level; step:100/(v.steps ?? 15); live:true; color:ink; track:edge; onChange:volume(value) }
-            Chip { label:str.uiAudiooutput; act:"output"; w:115 }
+            Chip { label:str.uiAudiooutput; act:"output"; w:166 }
           } else if menu == "brightness" {
-            Text { font:sans; text:str(m.brightness ?? 0)+"%"; color:ink }
+            Text { font:sans; text:m.brightness == null ? str.uiUnknown : str(m.brightness)+"%"; color:ink }
             Chip { label:str.uiDisplaysettings; act:"display"; w:139 }
           } else if menu == "torch" {
             if m.torchLevel != null {
@@ -597,7 +918,31 @@ panel "controls" {
           } else if menu == "media" {
             Media { expanded:true }
           } else if menu == "gallery" {
-            Input { fill:width; placeholder:str.uiSearchcontrols; color:ink; onChange:search = value }
+            Input { fill:width; placeholder:str.uiSearchcontrols; text:search; color:ink; onChange:search = value }
+            if search == "7391" && hiddenKeys != null {
+              Row { fill:width; align:center
+                Text { text: manageHidden ? "Alle apps" : "Verborgen apps"; color:foreground; weight:1 }
+                if linux && hiddenFile != null { Text { text:manageHidden ? "Klaar" : "Beheer"; padding:10; color:accent; onTap: editHidden = !manageHidden } }
+                Text { text:"Sluit"; padding:10; color:foreground; onTap:{ search = ""; editHidden = false; close() } }
+              }
+              Column { fill:width; height:174; scroll:true; gap:2
+                if !manageHidden && len(hiddenKeys) == 0 { Text { text:linux ? "Kies Beheer om apps te verbergen." : "Geen verborgen apps."; color:foreground; padding:8 } }
+                for entry in (privateDrawer.apps ?? []).filter(item => manageHidden || contains(hiddenKeys,item.key)).sortBy(item => lower(item.name)) key entry.key {
+                  let concealed = contains(hiddenKeys,entry.key)
+                  Row { fill:width; padding:10; align:center; gap:6
+                    Text { text:(entry.label ?? entry.name) + (entry.profile == "work" ? " · Werk" : ""); weight:1; color:foreground; maxLines:1 }
+                    Text { text:manageHidden ? (concealed ? "Terugzetten" : "Verberg") : "Open"; color:accent }
+                    onTap:{
+                      if manageHidden {
+                        let updatedKeys = concealed ? hiddenKeys.filter(k => k != entry.key) : hiddenKeys + [entry.key]
+                        pendingHidden = updatedKeys
+                      } else { search = ""; open(entry.key) }
+                    }
+                  }
+                }
+              }
+            }
+            else {
             Column {
               fill:width; height:218; scroll:true; gap:2
               let matches = filter(rank(available,search),t => !contains(tools,t.id))
@@ -611,6 +956,7 @@ panel "controls" {
                   Text { font:sans; text:"1 × 1  +"; color:quiet; fontSize:12 }
                 }
               }
+            }
             }
           }
         }

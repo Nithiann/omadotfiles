@@ -6,41 +6,73 @@ widget "today" {
   page: 1
   order: 1
   size: 3x3
+  padding: 0
   minSize: 2x2
   meta { owl: 19; category: "media"; description: "Now playing with theme-colored bars." }
-  fps: modes.saver ? 12 : 30
+
 
   source player = android.media
   source modes = android.modes
   let needsAccess = player.available == false
   let playing = player.playing == true
 
+  fps: playing ? (modes.saver ? 30 : 60) : 1
   onTap: media("open")
 
-  Column {
-    gap: 8
-
+  // Only the Canvas reads time. Android supplies playback state, not frequency bands.
+  component Bars(countBars, tint) {
     Canvas {
-      fill: width
-      weight: 1
-
-      let pitch = width / 11
-      let barWidth = pitch * 0.62
-      let baseline = height * 0.91
-      let span = height * 0.82
-
-      for i in range(11) {
-        let x = (i + 0.5) * pitch - barWidth / 2
-        let level = playing ? 0.46 + 0.24 * sin(time * 6 + i * 1.7) + 0.18 * sin(time * (3 + i * 0.27) - i * 0.8) : 0
-        let barHeight = max(2, span * max(0.035, level))
-        rect(x, baseline - span, barWidth, span, radius: barWidth / 2, fill: alpha(accent, 0.12))
-        rect(x, baseline - barHeight, barWidth, barHeight, radius: min(barWidth, barHeight) / 2, fill: playing ? accent : muted)
+      fill:true
+      let pitch = width / countBars
+      let bar = pitch * 0.60
+      let t = playing ? time : 0
+      for i in range(countBars) {
+        let level = playing ? 0.53 + 0.26*sin(t*9 + i*1.63) + 0.17*sin(t*14.3 - i*0.94) : 0
+        let h = max(2, height * level)
+        rect((i+0.2)*pitch,(height-h)/2,bar,h,radius:min(bar,h)/2,fill:tint)
       }
     }
+  }
 
+  Column {
+    fill:true; padding:12; radius:24; frost:24
+    background:linear(0,0,0.3,1,[alpha(mix(surface,accent,0.16),0.80),alpha(background,0.78)])
+    border:0.8; borderColor:alpha(foreground,0.22)
+    gap:8
+    if player.art != null && tileHeight > 118 {
+      Box {
+        fill:width; weight:1; radius:14; clip:true; align:center
+        Image { src:player.art; fill:true; fit:cover }
+        Row {
+          height:44; radius:22; background:alpha(background,0.84)
+          align:center; gap:0; padding:[playing && tileWidth >= 120 ? 12 : 0,0,0,0]
+          onTap:media("toggle")
+          if playing && tileWidth >= 120 {
+            Box { width:32; height:23; Bars { countBars:6; tint:accent } }
+          }
+          Box {
+            size:44; align:center
+            Canvas {
+              size:18
+              if playing {
+                rect(3,1,4,16,radius:1,fill:foreground)
+                rect(11,1,4,16,radius:1,fill:foreground)
+              } else {
+                path([[3,1],[17,9],[3,17]],closed:true,fill:foreground)
+              }
+            }
+          }
+        }
+      }
+    } else {
+      Box {
+        fill:width; weight:1
+        Bars { countBars:11; tint:playing ? accent : muted }
+      }
+    }
     Text {
       text: needsAccess ? str.uiTaptoallownotificationaccess : player.title ?? str.uiNothingplaying
-      color: needsAccess ? accent : foreground
+      font:sans; color:foreground
       style: body
       bold: true
       maxLines: 1
@@ -48,7 +80,7 @@ widget "today" {
     if !needsAccess && player.title != null {
       Text {
         text: player.artist ?? player.app ?? ""
-        color: muted
+        font:sans; color:mix(foreground,muted,0.38)
         style: small
         maxLines: 1
       }

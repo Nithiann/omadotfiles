@@ -7,7 +7,9 @@ face "HarmonyOS Home" {
   page: 0
   edge: true
   padding: 0
+  source hiddenKeys = file("~/.config/omalauncher/hidden-apps.json") json
   source d = android.drawer
+  let visibleCatalog = hiddenKeys == null ? [] : (d.apps ?? []).filter(candidate => !contains(hiddenKeys,candidate.key))
   source now = clock every 1m
   source bat = android.battery
   state pressed = ""
@@ -34,7 +36,7 @@ face "HarmonyOS Home" {
   let glass = linear(0,0,0.85,1,[alpha(mix(surface,accent,0.39),0.72),alpha(surface,0.56),alpha(mix(background,accent,0.22),0.65),alpha(mix(surface,foreground,0.28),0.62)])
   let rim = alpha(mix(foreground,accent,0.5),0.48)
   let secondPage = ["com.google.android.apps.translate","com.google.android.apps.docs","com.google.android.apps.maps","com.android.vending"]
-  let apps = d.apps.filter(a => a.kind == "android" && a.profile != "work" && !any(secondPage,p => startsWith(a.key,"a:"+p+"/")))
+  let apps = visibleCatalog.filter(a => a.kind == "android" && a.profile != "work" && !any(secondPage,p => startsWith(a.key,"a:"+p+"/")))
   let order = ["dialer","whatsapp","brave","camera","spotify","instagram","snapchat","photos","youtube","gmail","chatgpt","discord","clock","calendar","calculator","settings","files","keep","authenticator","contacts","github"]
   let picks = order.map(p => find(apps,a => contains(lower(a.key),p) || lower(a.name) == p)).filter(a => a != null)
   let ids = unique(flatten([picks.map(a => a.key),apps.sortBy(a => lower(a.name)).map(a => a.key)]))

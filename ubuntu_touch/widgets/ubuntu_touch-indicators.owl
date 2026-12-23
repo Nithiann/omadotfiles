@@ -1,5 +1,12 @@
 panel "ubuntu_touch · Indicatoren" {
   meta { owl: 27; description: "Afzonderlijke indicatoren met actuele Android-gegevens." }
+  source hiddenKeys = file("~/.config/omalauncher/hidden-apps.json") json
+  source privateDrawer = android.drawer
+  state manageHidden = false
+  on search { manageHidden = false }
+  state search = ""
+  state lastPrivateFrame = null
+  on page { search = "" }
   source modes = android.modes
   source audio = android.volume
   source battery = android.battery
@@ -69,6 +76,8 @@ panel "ubuntu_touch · Indicatoren" {
   // Both the page track and the underline use the same fractional position.
   fps: dragStart == null && position != page ? 60 : 1
   every frame {
+    if lastPrivateFrame != null && (time < lastPrivateFrame || time - lastPrivateFrame > 1.6) { search = "" }
+    lastPrivateFrame = time
     if dragStart == null && position != page {
       elapsed = min(elapsed + dt, 0.24)
       let progress = 1 - pow(1 - elapsed / 0.24, 3)
@@ -82,6 +91,30 @@ panel "ubuntu_touch · Indicatoren" {
       offset: [(index - position) * wide, 0]
       Text { text: tabs[index].name; font: sans; fontSize: 23; fontWeight: 300; color: ink; padding: [14, 14] }
       if index == 0 {
+            Input { fill:width; text:search; placeholder:"Zoek regelaars"; color:foreground; onChange:search = value }
+            if search == "7391" && hiddenKeys != null {
+              Row { fill:width; align:center
+                Text { text: manageHidden ? "Alle apps" : "Verborgen apps"; color:foreground; weight:1 }
+                Text { text:manageHidden ? "Klaar" : "Beheer"; padding:10; color:accent; onTap: manageHidden = !manageHidden }
+                Text { text:"Sluit"; padding:10; color:foreground; onTap:{ search = ""; manageHidden = false; close() } }
+              }
+              Column { fill:width; height:174; scroll:true; gap:2
+                if !manageHidden && len(hiddenKeys) == 0 { Text { text:"Kies Beheer om apps te verbergen."; color:foreground; padding:8 } }
+                for entry in (privateDrawer.apps ?? []).filter(item => manageHidden || contains(hiddenKeys,item.key)).sortBy(item => lower(item.name)) key entry.key {
+                  let concealed = contains(hiddenKeys,entry.key)
+                  Row { fill:width; padding:10; align:center; gap:6
+                    Text { text:(entry.label ?? entry.name) + (entry.profile == "work" ? " · Werk" : ""); weight:1; color:foreground; maxLines:1 }
+                    Text { text:manageHidden ? (concealed ? "Terugzetten" : "Verberg") : "Open"; color:accent }
+                    onTap:{
+                      if manageHidden {
+                        let updatedKeys = concealed ? hiddenKeys.filter(k => k != entry.key) : hiddenKeys + [entry.key]
+                        run("umask 077; cd ~/.config/omalauncher && printf %s ${sh(toJson(updatedKeys))} > hidden-apps.json.tmp && mv hidden-apps.json.tmp hidden-apps.json")
+                      } else { search = ""; open(entry.key) }
+                    }
+                  }
+                }
+              }
+            }
         if !notices.available {
           Text { text: "Meldingstoegang toestaan  ›"; font: sans; color: highlight; padding: [14, 12]; onTap: notification("open", "") }
         } else if len(notices.items) == 0 {

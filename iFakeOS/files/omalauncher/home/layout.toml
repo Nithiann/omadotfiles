@@ -16,9 +16,13 @@ columns = 6
 face = "00-agenda.owl"
 
 [[page]]
+face = "01-home.owl"
+
+[[page]]
 tiles = [
   { widget = "10-today.owl", x = 0, y = 0, w = 3, h = 3 },
   { widget = "20-fetch.owl", x = 3, y = 0, w = 3, h = 3 },
   { widget = "45-terminal.owl", x = 0, y = 3, w = 6, h = 4 },
   { widget = "60-kat.owl", x = 0, y = 7, w = 6, h = 3 },
+  { widget = "70-dock.owl", x = 0, y = 10, w = 6, h = 2 },
 ]

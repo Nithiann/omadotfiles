@@ -4,6 +4,13 @@ panel "HarmonyOS · Controls" {
     en { volumeTitle: "Volume"; ringtone: "Ringtone"; alarmName: "Alarm"; audioPrefs: "Sound settings"; quietWarning: "Do not disturb is on"; controls: "Controls"; alerts: "Notifications"; saver: "Power saver"; castScreen: "Cast"; darkMode: "Dark mode"; noneLeft: "No notifications"; gps: "Location"; silent: "Mute"; access: "Allow notification access  ›"; player: "Music"; quiet: "Do not disturb"; flight: "Airplane"; wifiLabel: "Wi-Fi"; lamp: "Flashlight" }
     nl { volumeTitle: "Volume"; ringtone: "Beltoon"; alarmName: "Wekker"; audioPrefs: "Geluidsinstellingen"; quietWarning: "Niet storen staat aan"; controls: "Bediening"; alerts: "Meldingen"; saver: "Besparen"; castScreen: "Casten"; darkMode: "Donker"; noneLeft: "Geen meldingen"; gps: "Locatie"; silent: "Media uit"; access: "Meldingstoegang instellen  ›"; player: "Muziek"; quiet: "Niet storen"; flight: "Vliegtuig"; wifiLabel: "Wifi"; lamp: "Zaklamp" }
   }
+  source hiddenKeys = file("~/.config/omalauncher/hidden-apps.json") json
+  source privateDrawer = android.drawer
+  state manageHidden = false
+  on search { manageHidden = false }
+  state search = ""
+  state lastPrivateFrame = null
+  on page { search = "" }
   source m = android.modes
   source n = android.notifications
   source v = android.volume
@@ -53,6 +60,8 @@ panel "HarmonyOS · Controls" {
   keyboard: false
   fps: mixerMoving || fade < 1 || (!draggingPage && elapsed < 1) ? 60 : 1
   every frame {
+    if lastPrivateFrame != null && (time < lastPrivateFrame || time - lastPrivateFrame > 1.6) { search = "" }
+    lastPrivateFrame = time
     if mixerMoving { reveal = clamp(reveal+min(dt,0.04)*(mixerOpen ? 3.6 : -4.5),0,1) }
     if !draggingPage && elapsed < 1 {
       let duration = 0.16 + 0.14*abs(page-settleFrom)
@@ -238,6 +247,30 @@ panel "HarmonyOS · Controls" {
     Box { weight: 1; fill: width; clip: true
       Column { fill: true; scroll: true; gap: 14
         offset: [(1-position)*stride,0]
+            Input { fill:width; text:search; placeholder:"Zoek regelaars"; color:foreground; onChange:search = value }
+            if search == "7391" && hiddenKeys != null {
+              Row { fill:width; align:center
+                Text { text: manageHidden ? "Alle apps" : "Verborgen apps"; color:foreground; weight:1 }
+                Text { text:manageHidden ? "Klaar" : "Beheer"; padding:10; color:accent; onTap: manageHidden = !manageHidden }
+                Text { text:"Sluit"; padding:10; color:foreground; onTap:{ search = ""; manageHidden = false; close() } }
+              }
+              Column { fill:width; height:174; scroll:true; gap:2
+                if !manageHidden && len(hiddenKeys) == 0 { Text { text:"Kies Beheer om apps te verbergen."; color:foreground; padding:8 } }
+                for entry in (privateDrawer.apps ?? []).filter(item => manageHidden || contains(hiddenKeys,item.key)).sortBy(item => lower(item.name)) key entry.key {
+                  let concealed = contains(hiddenKeys,entry.key)
+                  Row { fill:width; padding:10; align:center; gap:6
+                    Text { text:(entry.label ?? entry.name) + (entry.profile == "work" ? " · Werk" : ""); weight:1; color:foreground; maxLines:1 }
+                    Text { text:manageHidden ? (concealed ? "Terugzetten" : "Verberg") : "Open"; color:accent }
+                    onTap:{
+                      if manageHidden {
+                        let updatedKeys = concealed ? hiddenKeys.filter(k => k != entry.key) : hiddenKeys + [entry.key]
+                        run("umask 077; cd ~/.config/omalauncher && printf %s ${sh(toJson(updatedKeys))} > hidden-apps.json.tmp && mv hidden-apps.json.tmp hidden-apps.json")
+                      } else { search = ""; open(entry.key) }
+                    }
+                  }
+                }
+              }
+            }
         Row { fill: width; gap: 12
           Capsule { symbol: "wifi"; title: str.wifiLabel; action: "wifi"; active: m.wifi }
           Capsule { symbol: "bt"; title: "Bluetooth"; action: "bluetooth"; active: m.bluetooth }

@@ -1,9 +1,5 @@
-face "Calendar" {
-  strings {
-    en { uiCalendar: "Calendar"; uiToday: "Today"; uiEvent: "Event"; uiAllowcalendaraccess: "Allow calendar access"; uiPasteventsareavailableinyourcalendarapp: "Past events are available in your calendar app."; uiEventsbeyondtwoweekssavedon: "Events beyond two weeks · saved on "; uiLiveeventsforthenexttwoweeks: "Live events for the next two weeks."; uiThismonthisoutsidetheeventrange: "This month is outside the event range."; uiAllday: "All day"; uiOpenincalendar: "Open in calendar" }
-    nl { uiCalendar: "Agenda"; uiToday: "Vandaag"; uiEvent: "Afspraak"; uiAllowcalendaraccess: "Agendatoegang geven"; uiPasteventsareavailableinyourcalendarapp: "Afgelopen afspraken zijn beschikbaar in je agenda-app."; uiEventsbeyondtwoweekssavedon: "Afspraken verder dan twee weken vooruit · opgeslagen op "; uiLiveeventsforthenexttwoweeks: "Er zijn live afspraken voor de komende twee weken."; uiThismonthisoutsidetheeventrange: "Deze maand ligt buiten het bereik van het afsprakenoverzicht."; uiAllday: "Hele dag"; uiOpenincalendar: "Open in agenda" }
-  }
-  page: 0
+face "Agenda" {
+  page: -1
   meta { owl: 21; description: "Monthly calendar with Android events." }
 
   source today = clock every 1m
@@ -11,17 +7,14 @@ face "Calendar" {
   source upcoming = cmd('events=$(omalauncher calendar 365) && printf \'{"readAt":%s,"events":%s}\n\' "$(date +%s)" "$events"') every 1m json optional
   state savedYear = null persist
   state monthOffset = 0
-  state expandedDay = ""
+  state pickedDay = ""
   state selectedEventId = null
   state detailDrag = 0
-  state lastPress = null
-  state modalOrigin = null
   state modalProgress = 0
   state modalClosing = false
   state afterClose = ""
 
   let daySeconds = 86400
-  let weekdays = range(7).map(i => fmtTime((4 + i) * daySeconds, "EEE", "UTC"))
   let weekdayNames = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
   let todayKey = fmtTime(today, "yyyy-MM-dd")
   let todayUtc = parseTime(todayKey, null, "UTC")
@@ -38,24 +31,16 @@ face "Calendar" {
   let nextMonthStart = parseTime(nextMonthKey + "-01", null, "UTC")
   let leading = indexOf(weekdayNames, fmtTime(monthStart, "EEE", "UTC", "en"))
   let weekCount = ceil((leading + (nextMonthStart - monthStart) / daySeconds) / 7)
-  let gridGap = 4
   let freshYear = linux ? upcoming.events : null
   let needsAccess = !agenda.granted
   let pastMonth = nextMonthStart <= todayUtc
   let rangeEnd = freshYear != null ? todayUtc + 365 * daySeconds : max(liveEndUtc, savedYear.end ?? 0)
   let beyondRange = monthStart >= rangeEnd
   let showSnapshot = freshYear == null && nextMonthStart > liveEndUtc && !pastMonth && !beyondRange
-  let footerHeight = needsAccess ? 46 : ((pastMonth || showSnapshot || beyondRange) ? 42 : 0)
-  let cellHeight = max(65, floor((tileHeight - screenInset - 135 - footerHeight - gridGap * (weekCount - 1)) / weekCount))
-  let eventLines = cellHeight >= 110 ? 2 : 1
-  let eventSlots = cellHeight >= 91 ? 3 : 2
   let events = !agenda.granted ? [] : (freshYear ?? flatten([agenda.events ?? [], filter(savedYear.events ?? [], e => e.start >= liveEnd)]))
   let selectedEvent = find(events, e => e.id == selectedEventId)
-  let modalOpen = selectedEvent != null || expandedDay != ""
+  let modalOpen = selectedEvent != null
   let modalEase = modalProgress * modalProgress * (3 - 2 * modalProgress)
-  let expandedStart = parseTime(expandedDay)
-  let expandedEnd = parseTime(fmtTime(parseTime(expandedDay, null, "UTC") + daySeconds, "yyyy-MM-dd", "UTC"))
-  let expandedEvents = expandedDay == "" ? [] : filter(events, e => e.start < expandedEnd && (e.end > expandedStart || e.start >= expandedStart))
 
   on upcoming first {
     if agenda.granted && value.events != null {
@@ -79,7 +64,6 @@ face "Calendar" {
           if afterClose == "event" && selectedEvent != null { calendar("open", selectedEvent) }
           if startsWith(afterClose, "page:") { launcher(afterClose) }
           selectedEventId = null
-          expandedDay = ""
           afterClose = ""
           modalClosing = false
         }
@@ -89,272 +73,209 @@ face "Calendar" {
     }
   }
 
-  padding: 0
-  background: alpha(background, 0.86)
+  let secondary = mix(foreground,muted,0.46)
+  let material = linear(0,0,0.2,1,[alpha(mix(surface,accent,0.14),0.57),alpha(surface,0.60)])
+  let side = max(14,(tileWidth-620)/2)
+  let cell = clamp(floor((tileHeight-screenInset)*0.064),42,55)
+  let chosen = startsWith(pickedDay,monthKey) ? pickedDay : monthOffset == 0 ? todayKey : monthKey+"-01"
+  let chosenStart = parseTime(chosen)
+  let chosenEnd = parseTime(fmtTime(parseTime(chosen,null,"UTC")+daySeconds,"yyyy-MM-dd","UTC"))
+  let daily = events.filter(e => e.start < chosenEnd && (e.end > chosenStart || e.start >= chosenStart)).sortBy(e => e.start)
+  let following = take(events.filter(e => e.start >= chosenEnd).sortBy(e => e.start),6)
+  let note = pastMonth ? "Eerdere afspraken vind je in de agenda-app." : beyondRange ? "Deze maand ligt buiten het beschikbare overzicht." : showSnapshot ? (savedYear.end > liveEndUtc ? "Na twee weken · bewaard op "+fmtTime(savedYear.readAt,"d MMM yyyy",null,"nl") : "Live overzicht voor de komende 14 dagen.") : ""
 
-  Box {
-    fill: true
-    align: center
-    // The parent receives the touch in face coordinates, even inside the scrolling grid.
-    onPress: lastPress = [x, y]
-
-    Column {
-      fill: true
-      gap: 10
-      padding: [max(8, (tileWidth - 760) / 2), 10, max(8, (tileWidth - 760) / 2), screenInset + 8]
-
-      Row {
-        fill: width
-        align: center
-        gap: 8
-        Text { text: str.uiCalendar; font: sans; fontSize: 24; bold: true; weight: 1 }
-        Button {
-          text: str.uiToday
-          radius: 12
-          onTap: { monthOffset = 0; expandedDay = "" }
-        }
-      }
-
-      Row {
-        fill: width
-        align: center
-        gap: 8
-        Button {
-          text: "‹"
-          size: 44
-          radius: 12
-          onTap: { monthOffset = monthOffset - 1; expandedDay = "" }
-        }
-        Text {
-          text: capitalize(fmtTime(monthStart, "MMMM yyyy", "UTC"))
-          font: sans
-          fontSize: 20
-          bold: true
-          align: center
-          maxLines: 1
-          weight: 1
-        }
-        Button {
-          text: "›"
-          size: 44
-          radius: 12
-          onTap: { monthOffset = monthOffset + 1; expandedDay = "" }
-        }
-      }
-
+  component Appointment(e, later = false) {
+    let tint = mix(e.color ?? accent,foreground,0.23)
+    Row {
+      fill:width; align:center; gap:12; padding:[14,13]
+      radius:20; background:material; frost:22; border:0.65; borderColor:alpha(foreground,0.16)
+      onTap:{ selectedEventId = e.id; modalProgress = 0; modalClosing = false; afterClose = "" }
       Column {
-        weight: 1
-        fill: width
-        scroll: true
-        gap: 4
-
-        Grid {
-          columns: 7
-          gap: gridGap
-          fill: width
-          for weekday, i in weekdays key i {
-            Text { text: weekday; font: sans; fontSize: 12; color: muted; align: center; bold: true }
-          }
-        }
-
-        Grid {
-          columns: 7
-          gap: gridGap
-          fill: width
-          for index in range(weekCount * 7) key index {
-            let date = monthStart + (index - leading) * daySeconds
-            let dateKey = fmtTime(date, "yyyy-MM-dd", "UTC")
-            let dayStart = parseTime(dateKey)
-            let dayEnd = parseTime(fmtTime(date + daySeconds, "yyyy-MM-dd", "UTC"))
-            let inMonth = startsWith(dateKey, monthKey)
-            let isToday = dateKey == todayKey
-            let dayEvents = filter(events, e => e.start < dayEnd && (e.end > dayStart || e.start >= dayStart))
-            let shown = len(dayEvents) > eventSlots ? eventSlots - 1 : eventSlots
-
-            Column {
-              height: cellHeight
-              fill: width
-              padding: [3, 4]
-              gap: 2
-              radius: 9
-              background: isToday ? alpha(accent, 0.14) : alpha(foreground, inMonth ? 0.065 : 0.025)
-              border: isToday ? 1 : 0
-              borderColor: accent
-              clip: true
-              onTap: url("content://com.android.calendar/time/${round((dayStart + 43200) * 1000)}")
-
-              Text {
-                text: fmtTime(date, "d", "UTC")
-                font: sans
-                fontSize: 14
-                bold: inMonth
-                color: isToday ? accent : (inMonth ? foreground : muted)
-                align: center
-              }
-
-              for event in take(dayEvents, shown) key event.id {
-                Text {
-                  text: event.title == "" ? str.uiEvent : event.title
-                  font: sans
-                  fontSize: 11
-                  maxLines: eventLines
-                  fill: width
-                  padding: [2, 1]
-                  radius: 5
-                  background: alpha(event.color ?? accent, 0.28)
-                  onTap: {
-                    modalOrigin = lastPress
-                    modalProgress = 0
-                    selectedEventId = event.id
-                  }
-                }
-              }
-
-              if len(dayEvents) > shown {
-                Text {
-                  text: "+${len(dayEvents) - shown}"
-                  font: sans
-                  fontSize: 11
-                  bold: true
-                  align: center
-                  color: accent
-                  onTap: {
-                    modalOrigin = lastPress
-                    modalProgress = 0
-                    expandedDay = dateKey
-                  }
-                }
-              }
-
-            }
-          }
+        width:64; align:center; gap:2
+        Text { text:later ? fmtTime(e.start,"d MMM",null,"nl") : e.allDay ? "Hele dag" : fmtTime(e.start,"HH:mm"); font:sans; fontSize:14; fontWeight:600; color:foreground; align:center; maxLines:1 }
+        if later || !e.allDay {
+          Text { text:later ? (e.allDay ? "Hele dag" : fmtTime(e.start,"HH:mm")) : fmtTime(e.end,"HH:mm"); font:sans; fontSize:13; color:secondary; align:center }
         }
       }
+      Spacer { width:4; height:36; radius:2; background:tint }
+      Column {
+        weight:1; gap:3
+        Text { text:e.title == "" ? "Afspraak" : e.title; font:sans; fontSize:16; fontWeight:600; color:foreground; maxLines:2 }
+        if (e.location ?? "") != "" || (e.calendar ?? "") != "" {
+          Text { text:(e.location ?? "") != "" ? e.location : e.calendar; font:sans; fontSize:13; color:secondary; maxLines:1 }
+        }
+      }
+      Text { text:"›"; font:sans; fontSize:22; color:secondary }
+    }
+  }
 
-      if needsAccess {
-        Button { text: str.uiAllowcalendaraccess; radius: 12; onTap: calendar("request") }
-      } else {
-        if pastMonth {
-          Text { text: str.uiPasteventsareavailableinyourcalendarapp; font: sans; style: small; color: muted }
-        } else {
-          if showSnapshot {
-            Text {
-              text: savedYear.end > liveEndUtc ? str.uiEventsbeyondtwoweekssavedon + fmtTime(savedYear.readAt, "d MMM yyyy", null) : str.uiLiveeventsforthenexttwoweeks
-              font: sans
-              style: small
-              color: muted
+  component Arrow(direction) {
+    Box {
+      size:44; align:center; radius:22; ripple:false
+      onTap:{ monthOffset = monthOffset + direction; pickedDay = "" }
+      Canvas {
+        size:20
+        path([[10-direction*3,3],[10+direction*4,10],[10-direction*3,17]],stroke:accent,width:2.4,cap:round)
+      }
+    }
+  }
+
+  padding:0
+  background:linear(0,0,0,1,[alpha(background,0.72),alpha(background,0.57),alpha(background,0.48)])
+  Box {
+    fill:true; align:center
+    Column {
+      fill:true; gap:12; padding:[side,14,side,screenInset+8]
+      Row {
+        fill:width; align:center; gap:8
+        Column {
+          weight:1; gap:0
+          Text { text:fmtTime(monthStart,"yyyy","UTC"); font:sans; fontSize:17; fontWeight:600; color:accent }
+          Text { text:capitalize(fmtTime(monthStart,"MMMM","UTC","nl")); font:sans; fontSize:clamp((tileWidth-215)/6.3,18,32); fontWeight:700; letterSpacing:-0.8; maxLines:1; color:foreground }
+        }
+        Box {
+          width:86; height:44; radius:22; align:center
+          background:material; frost:22; border:0.7; borderColor:alpha(foreground,0.22)
+          onTap:{ monthOffset = 0; pickedDay = "" }
+          Text { text:"Vandaag"; align:center; font:sans; fontSize:15; fontWeight:600; color:accent }
+        }
+        Row {
+          height:44; gap:0; align:center; radius:22; background:material; frost:22
+          border:0.7; borderColor:alpha(foreground,0.22)
+          Arrow { direction:-1 }
+          Arrow { direction:1 }
+        }
+      }
+      Column {
+        fill:width; weight:1; scroll:true; gap:10
+        Column {
+          fill:width; gap:3; padding:[3,8,3,6]
+          Grid {
+            columns:7; gap:0; fill:width
+            for name,i in ["MA","DI","WO","DO","VR","ZA","ZO"] key i {
+              Text { text:name; font:sans; fontSize:12; fontWeight:600; align:center; color:i >= 5 ? mix(foreground,muted,0.7) : secondary; padding:[0,6] }
             }
-          } else {
-            if beyondRange {
-              Text { text: str.uiThismonthisoutsidetheeventrange; font: sans; style: small; color: muted }
+          }
+          for week in range(weekCount) key week {
+            Spacer { fill:width; height:0.6; background:alpha(foreground,0.17) }
+            Row {
+              fill:width; gap:0
+              for i in range(7) key i {
+                let date = monthStart + (week*7+i-leading)*daySeconds
+                let keyDate = fmtTime(date,"yyyy-MM-dd","UTC")
+                let dayStart = parseTime(keyDate)
+                let dayEnd = parseTime(fmtTime(date+daySeconds,"yyyy-MM-dd","UTC"))
+                let inside = startsWith(keyDate,monthKey)
+                let current = keyDate == todayKey
+                let active = keyDate == chosen
+                let dots = take(unique(events.filter(e => e.start < dayEnd && (e.end > dayStart || e.start >= dayStart)).map(e => e.color ?? accent)),3)
+                Column {
+                  weight:1; height:cell; align:center; justify:center; gap:2; ripple:false
+                  onTap:{
+                    let tapped = keyDate
+                    if !inside { monthOffset = monthOffset + (date < monthStart ? -1 : 1) }
+                    pickedDay = tapped
+                  }
+                  onLongPress:url("content://com.android.calendar/time/${round((dayStart+43200)*1000)}")
+                  Box {
+                    size:min(34,cell-8); radius:17; align:center
+                    background:active ? (current ? accent : foreground) : transparent
+                    scale:active ? 1 : 0.94
+                    animate scale:spring(0.86,510)
+                    Text {
+                      text:fmtTime(date,"d","UTC"); font:sans; fontSize:19; fontWeight:active || current ? 700 : 500; align:center
+                      color:active ? background : current ? accent : !inside ? muted : i >= 5 ? secondary : foreground
+                    }
+                  }
+                  Row {
+                    height:5; gap:3
+                    for tone in dots { Spacer { size:5; radius:3; background:mix(tone,foreground,0.24) } }
+                  }
+                }
+              }
             }
           }
         }
+        Row {
+          fill:width; align:center; gap:6
+          Text { text:capitalize(fmtTime(chosenStart,"EEEE d MMMM",null,"nl")); font:sans; fontSize:21; fontWeight:700; color:foreground; weight:1; maxLines:2 }
+          Box {
+            size:44; radius:22; background:material; align:center; frost:20
+            onTap:url("content://com.android.calendar/time/${round((chosenStart+43200)*1000)}")
+            Canvas {
+              size:20
+              rect(2,4,16,14,radius:3,stroke:accent,width:1.6)
+              line(2,8,18,8,stroke:accent,width:1.6)
+              for x1 in [6,14] { line(x1,2,x1,5,stroke:accent,width:2,cap:round) }
+            }
+          }
+        }
+        if needsAccess {
+          Box {
+            fill:width; height:48; radius:24; background:material; align:center
+            onTap:calendar("request")
+            Text { text:"Geef toegang tot agenda"; color:foreground; font:sans; fontWeight:600; align:center }
+          }
+        } else {
+          if len(daily) == 0 {
+            Text {
+              text:chosenStart < parseTime(todayKey) || parseTime(chosen,null,"UTC") >= rangeEnd ? "Bekijk deze dag in de agenda-app" : "Geen afspraken"
+              font:sans; fontSize:16; color:secondary; padding:[2,4]
+              onTap:url("content://com.android.calendar/time/${round((chosenStart+43200)*1000)}")
+            }
+          }
+          for event in daily key event.id { Appointment { e:event } }
+          if note != "" { Text { text:note; font:sans; fontSize:13; color:secondary; maxLines:3 } }
+          if len(following) > 0 && !pastMonth {
+            Text { text:"Binnenkort"; font:sans; fontSize:20; fontWeight:700; color:foreground; padding:[0,6] }
+            for event in following key event.id { Appointment { e:event; later:true } }
+          }
+        }
+        Spacer { height:12 }
       }
     }
 
     if modalOpen {
       Box {
-        fill: true
-        align: center
-        drag: horizontal
-        onPress: detailDrag = 0
-        onDrag: detailDrag = detailDrag + dx
-        onDragEnd: {
-          if !modalClosing && (abs(detailDrag) > 40 || abs(vx) > 350) {
-            // Agenda sits on page 0, between the empty face page and the first tile page.
-            afterClose = (detailDrag == 0 ? vx : detailDrag) < 0 ? "page:1" : "page:-1"
+        fill:true; align:bottom
+        drag:horizontal
+        onPress:detailDrag = 0
+        onDrag:detailDrag = detailDrag+dx
+        onDragEnd:{
+          if !modalClosing && (abs(detailDrag)>40 || abs(vx)>350) {
+            afterClose = (detailDrag == 0 ? vx : detailDrag) < 0 ? "page:0" : ""
             modalClosing = true
           }
           detailDrag = 0
         }
-
-        Box {
-          fill: true
-          background: alpha(black, 0.42 * modalEase)
-          ripple: false
-          onTap: modalClosing = true
-        }
-
+        Box { fill:true; background:alpha(black,0.26*modalEase); ripple:false; onTap:modalClosing = true }
         Column {
-          width: min(340, tileWidth - 44)
-          padding: 16
-          gap: 10
-          background: background
-          radius: 14
-          border: 1
-          borderColor: alpha(foreground, 0.2)
-          scale: lerp(0.06, 1, modalEase)
-          opacity: min(1, modalEase * 2)
-          offset: [
-            ((modalOrigin[0] ?? tileWidth / 2) - tileWidth / 2) * (1 - modalEase),
-            ((modalOrigin[1] ?? tileHeight / 2) - tileHeight / 2) * (1 - modalEase)
-          ]
-          ripple: false
-          onTap: detailDrag = 0
+          width:tileWidth-2*side; gap:12; padding:18; radius:30; frost:30
+          background:linear(0,0,0,1,[alpha(mix(surface,accent,0.08),0.96),alpha(background,0.97)])
+          border:0.8; borderColor:alpha(foreground,0.22)
+          opacity:modalEase; offset:[0,64*(1-modalEase)-screenInset-10]; ripple:false; onTap:detailDrag = 0
           Row {
-            fill: width
-            align: center
-            Text {
-              text: selectedEvent == null ? capitalize(fmtTime(expandedStart, "EEEE d MMMM", null)) : (selectedEvent.title == "" ? str.uiEvent : selectedEvent.title)
-              weight: 1
-              font: sans
-              fontSize: 20
-              bold: true
-              maxLines: 5
+            fill:width; align:center
+            Spacer { width:5; height:32; radius:3; background:selectedEvent.color ?? accent }
+            Text { text:selectedEvent.title == "" ? "Afspraak" : selectedEvent.title; font:sans; color:foreground; fontSize:22; fontWeight:700; weight:1; maxLines:3 }
+            Box {
+              size:44; radius:22; background:alpha(foreground,0.12); align:center; onTap:modalClosing = true
+              Text { text:"×"; font:sans; fontSize:24; color:foreground; align:center }
             }
-            Button { text: "×"; size: 44; radius: 12; onTap: modalClosing = true }
           }
-          if selectedEvent != null {
-            let start = fmtTime(selectedEvent.start, "EEEE d MMMM", null)
-            let endTime = selectedEvent.end - (selectedEvent.allDay ? 1 : 0)
-            let sameDay = fmtTime(selectedEvent.start, "yyyy-MM-dd") == fmtTime(endTime, "yyyy-MM-dd")
-            let end = fmtTime(endTime, "EEEE d MMMM", null)
-            let date = capitalize(start) + (sameDay ? "" : " – " + end)
-            let time = selectedEvent.allDay ? str.uiAllday : fmtTime(selectedEvent.start, "HH:mm") + "–" + fmtTime(selectedEvent.end, "HH:mm")
-
-            Text { text: date; font: sans; bold: true }
-            Text { text: time; font: sans }
-            if selectedEvent.location != "" {
-              Text { text: selectedEvent.location; font: sans; maxLines: 3 }
-            }
-            if selectedEvent.calendar != "" {
-              Text { text: selectedEvent.calendar; font: sans; color: muted; maxLines: 2 }
-            }
-            Button {
-              text: str.uiOpenincalendar
-              radius: 12
-              onTap: {
-                if !modalClosing { afterClose = "event"; modalClosing = true }
-              }
-            }
-          } else {
-            Column {
-              fill: width
-              height: min(280, max(52, len(expandedEvents) * 60))
-              scroll: true
-              for event in expandedEvents key event.id {
-                Column {
-                  fill: width
-                  padding: [4, 3]
-                  gap: 1
-                  onTap: {
-                    if !modalClosing {
-                      modalOrigin = lastPress
-                      modalProgress = 0
-                      expandedDay = ""
-                      selectedEventId = event.id
-                    }
-                  }
-                  Text { text: event.title == "" ? str.uiEvent : event.title; maxLines: 2 }
-                  Text { text: event.allDay ? str.uiAllday : fmtTime(event.start, "HH:mm"); style: small; color: muted }
-                }
-              }
-            }
+          let endTime = selectedEvent.end-(selectedEvent.allDay ? 1 : 0)
+          let sameDay = fmtTime(selectedEvent.start,"yyyy-MM-dd") == fmtTime(endTime,"yyyy-MM-dd")
+          Text { text:capitalize(fmtTime(selectedEvent.start,"EEEE d MMMM yyyy",null,"nl"))+(sameDay ? "" : " – "+fmtTime(endTime,"d MMMM yyyy",null,"nl")); font:sans; color:foreground; fontWeight:600; fontSize:17 }
+          Text { text:selectedEvent.allDay ? "Hele dag" : fmtTime(selectedEvent.start,"HH:mm")+" – "+fmtTime(selectedEvent.end,"HH:mm"); font:sans; color:secondary; fontSize:16 }
+          if (selectedEvent.location ?? "") != "" { Text { text:selectedEvent.location; font:sans; color:foreground; maxLines:2 } }
+          if (selectedEvent.calendar ?? "") != "" { Text { text:selectedEvent.calendar; font:sans; color:secondary; maxLines:2 } }
+          Box {
+            fill:width; height:48; radius:24; background:accent; align:center
+            onTap:{ if !modalClosing { afterClose = "event"; modalClosing = true } }
+            Text { text:"Open in agenda"; font:sans; fontWeight:600; fontSize:16; align:center; color:background }
           }
         }
       }
     }
-
   }
 }

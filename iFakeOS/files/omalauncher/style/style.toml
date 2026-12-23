@@ -4,15 +4,35 @@
 
 version = 1
 
+[home]
+recent-apps = false
+home-page = 0
+page-turn = "flat"
+empty-page-left = false
+empty-page-right = false
+app-animation = true
+app-tiles = false
+parallax = false
+
+[corners]
+scale = 1
+
 [widgets]
-gaps-in = 0
+gaps-in = 6
 gaps-out = 12
-opacity = 0.48
-frost = true
+opacity = 0
+frost = false
 border-width = 0
 
 [gestures]
+swipe-up = "drawer.owl"
 swipe-down = "controls.owl"
 
 [icons]
-monochrome = true
+monochrome = false
+
+[navigation-bar]
+framed = true
+background = "theme"
+opacity = 1
+border-width = 0

@@ -71,6 +71,7 @@ widget "Cat" {
   let bob = abs(step) * 0.22
   let tail = sin(walkTime * 5 + petTime * 10) * 5
   Box {
+    radius: 16; frost: 24; background: alpha(background, 0.62)
     fill: true
     align: topEnd
     Canvas {

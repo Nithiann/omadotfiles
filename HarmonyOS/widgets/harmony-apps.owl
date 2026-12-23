@@ -4,8 +4,10 @@ panel "HarmonyOS · Apps" {
     en { allApps: "All apps"; results: "Search results"; prefs: "Settings"; empty: "No apps found"; addHome: "Add to Home (page 2)"; details: "App info" }
     nl { allApps: "Alle apps"; results: "Zoekresultaten"; prefs: "Instellingen"; empty: "Geen apps gevonden"; addHome: "Zet op pagina 2"; details: "App-info" }
   }
+  source hiddenKeys = file("~/.config/omalauncher/hidden-apps.json") json
   source d = android.drawer
-  let shown = trim(query) == "" ? d.apps : rank(d.apps,query)
+  let visibleCatalog = hiddenKeys == null ? [] : (d.apps ?? []).filter(candidate => !contains(hiddenKeys,candidate.key))
+  let shown = trim(query) == "" ? visibleCatalog : rank(visibleCatalog,query)
   state menuKey = ""
   state pressed = ""
   keyboard: false

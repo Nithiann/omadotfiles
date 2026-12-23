@@ -2,6 +2,7 @@ widget "fetch" {
   page: 1
   order: 2
   size: 3x3
+  padding: 0
   minSize: 2x2
   meta { description: "Your phone at a glance, fastfetch style, with or without Linux: CPU, memory, storage, battery and theme, plus Arch's packages once Linux is installed. Tap it for every detail"; version: "1.11"; license: "MIT"; category: "system"; owl: 27 }
 
@@ -318,20 +319,6 @@ widget "fetch" {
   let shown = sys.display
   let kernel = split(sys.kernel ?? "", "-")[0]
   let batColor = bat.level <= 15 ? red : bat.level <= 30 ? yellow : green
-  // A short tile (the landscape home screen, or 3x2) has room for 8 lines:
-  // shell or display, theme and cpu give way to memory, disk and battery.
-  let short = tileHeight != null && tileHeight < 190
-  // A low one (two rows on a phone) has room for 6: host, kernel and packages give way too.
-  // A tiny one (two rows on a landscape phone) for 4: memory, disk and battery.
-  let low = tileHeight != null && tileHeight < 150
-  let tiny = tileHeight != null && tileHeight < 110
-  // A narrow tile (two columns on a phone) has room for a label and a number: no os, host or kernel,
-  // uptime in its largest unit, and memory, disk and battery as percentages.
-  let narrow = tileWidth != null && tileWidth < 170
-  // Japanese and Chinese labels come from a taller font than the mono one, and eleven lines of them run past
-  // the bottom of a phone's 3x3 tile: shell or display gives way there.
-  let tall = (lang() == "ja" || lang() == "zh") && tileHeight != null && tileHeight < 215
-
   // Bytes a second over the last two reads; null until there are two, and after a reboot restarts the counters.
   state down = null
   state up = null
@@ -399,67 +386,37 @@ widget "fetch" {
   }
 
   Column {
-    gap: 1
-    Row {
-      gap: 8
-      align: center
-      Logo { arch: linux; size: 28 }
-      Column {
-        gap: 2
-        weight: 1
-        Text { text: "${user}@${host}"; fontSize: 11; font: mono; bold: true; color: accent; maxLines: 1 }
-        Row {
-          gap: 2
-          for c in [red, green, yellow, blue, magenta, cyan] { Box { width: 10; height: 5; background: c } }
-        }
-      }
+    fill:true; gap:5; align:center; padding:10; radius:24; frost:24
+    background:linear(0,0,0.3,1,[alpha(mix(surface,accent,0.12),0.70),alpha(background,0.68)])
+    border:0.8; borderColor:alpha(foreground,0.22)
+    if tileHeight > 120 {
+      Text { align:center; text:dev.model ?? "Android"; font:sans; fontSize:15; fontWeight:600; color:foreground; maxLines:1 }
     }
-    Spacer { height: 3 }
-    if narrow {
-      if !tiny {
-        // Uptime's largest unit only: 11h, not 11h 5m.
-        Line { key: str.uptime; value: sys.uptime == null ? null : split(fmtDuration(sys.uptime), " ")[0] }
-        Line { key: str.packages; value: linux ? lx.pkgs : sys.apps }
-      }
-      if !short {
-        Line { key: "cpu"; value: sys.cpu == null ? null : "${sys.cpu.cores}" }
-      }
-      Line { key: str.memory; value: mem == null ? null : "${round(mem.used / mem.total * 100)}%" }
-      Line { key: str.disk; value: disk == null ? null : "${round(disk.used / disk.total * 100)}%" }
-      Line { key: str.battery; value: bat == null ? null : "${bat.level}%" }
-    } else {
-      if !tiny {
-        Line { key: "os"; value: linux ? lx.os : dev == null ? null : "Android ${dev.android}" }
-      }
-      if !low {
-        Line { key: "host"; value: dev == null ? null : "${dev.maker} ${dev.model}" }
-        Line { key: "kernel"; value: kernel }
-      }
-      if !tiny {
-        Line { key: str.uptime; value: sys.uptime == null ? null : fmtDuration(sys.uptime) }
-      }
-      if !low {
-        Line { key: str.packages; value: linux ? (lx.pkgs == null ? null : onAndroid ? "${lx.pkgs} (pacman), ${sys.apps} (${str.apps})" : "${lx.pkgs} (pacman)") : "${sys.apps} (${str.apps})" }
-      }
-      if !short {
-        if !tall {
-          if linux {
-            Line { key: "shell"; value: lx.shell }
-          } else {
-            Line { key: str.display; value: shown.width == null ? null : "${shown.width}x${shown.height} @ ${shown.hz}Hz" }
-          }
+    Box {
+      weight:1; fill:width; align:center
+      Canvas {
+        fill:true
+        let r = min(width,height)*0.43
+        let cx = width/2
+        let cy = height/2
+        let lineSize = max(2,r*0.12)
+        for i in range(2) {
+          let rad = r-i*lineSize*1.6
+          let tone = i == 0 ? accent : blue
+          let val = i == 0 ? bat.level ?? 0 : (disk.total > 0 ? 100*(1-disk.used/disk.total) : 0)
+          circle(cx,cy,rad,stroke:alpha(tone,0.21),width:lineSize)
+          arc(cx,cy,rad,0,clamp(val,0,100)*3.6,stroke:tone,width:lineSize,cap:round)
         }
-        Line { key: str.theme; value: sys.theme ?? str.byDefault }
-        Line { key: "cpu"; value: sys.cpu == null ? null : "${sys.cpu.soc == "" ? sys.cpu.hardware : sys.cpu.soc} (${sys.cpu.cores})" }
       }
-      Line { key: str.memory; value: mem == null ? null : "${fmtBytes(mem.used)} / ${fmtBytes(mem.total)} (${round(mem.used / mem.total * 100)}%)" }
-      Line { key: str.disk; value: disk == null ? null : "${fmtBytes(disk.used)} / ${fmtBytes(disk.total)} (${round(disk.used / disk.total * 100)}%)" }
-      Line { key: str.battery; value: bat == null ? null : "${bat.level}% · ${str.word(bat.status)}" }
+      Text { align:center; text:bat.level == null ? "–" : str(bat.level)+"%"; font:sans; fontSize:tileHeight > 145 ? 18 : 13; fontWeight:700; color:foreground }
+    }
+    if tileHeight > 105 {
+      Text { align:center; text:disk.total > 0 ? fmtBytes(disk.total-disk.used)+" vrij" : "Opslag"; font:sans; fontSize:13; fontWeight:600; color:mix(foreground,blue,0.45); maxLines:1 }
     }
   }
 
   screen {
-    title: "fetch"
+    title: "Systeeminformatie"
     Column {
       scroll: true
       gap: 6
@@ -526,8 +483,8 @@ widget "fetch" {
       Line { key: str.theme; value: sys.theme ?? str.byDefault; size: 13; keyWidth: 110 }
       Line { key: str.apps; value: sys.apps == null ? null : onAndroid ? str.androidApps(sys.apps) : str.appCount(sys.apps); size: 13; keyWidth: 110 }
 
-      Heading { label: "linux" }
       if linux {
+        Heading { label: "linux" }
         Line { key: "os"; value: lx.os; size: 13; keyWidth: 110 }
         Line { key: str.packages; value: lx.pkgs == null ? null : "${lx.pkgs} (${lx.explicit} ${str.explicit})"; size: 13; keyWidth: 110 }
         Line { key: "shell"; value: lx.shell; size: 13; keyWidth: 110 }
@@ -535,12 +492,6 @@ widget "fetch" {
         Row {
           justify: end
           Button { text: "fastfetch ↗"; color: muted; onTap: terminal("command -v fastfetch >/dev/null && fastfetch || echo 'fastfetch is not installed: pacman -S fastfetch'", "fastfetch") }
-        }
-      } else {
-        Text { text: str.notInstalled; style: small; color: muted }
-        Row {
-          justify: end
-          Button { text: str.installLinux; color: accent; onTap: launcher("linux") }
         }
       }
     }
